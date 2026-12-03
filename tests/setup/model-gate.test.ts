@@ -8,7 +8,7 @@ import path from 'node:path';
 // Markers, the gate's log and its ledger all go to a throwaway folder, never the real output/.
 const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'slm-gate-model-gate-'));
 jest.unstable_mockModule('../../src/config.js', () => ({
-  CONFIG: { OUTPUT_DIR: outputDir, ROOT_DIR: process.cwd(), MODEL_GATE_PORT: 1 },
+  CONFIG: { OUTPUT_DIR: outputDir, HOME_DIR: outputDir, ROOT_DIR: process.cwd(), MODEL_GATE_PORT: 1 },
   CONFIG_ENV_KEYS: ['LEDGER_PATH', 'LLM_GATE_DISTILL'],
 }));
 
@@ -135,6 +135,24 @@ describe('launching and stopping a real gate', () => {
     expect(await gate.probeGate({ port })).toEqual({ kind: 'nothing' });
     expect(gate.isStoppedByUser()).toBe(true);
     expect(fs.readFileSync(gate.GATE_LOG_FILE, 'utf8')).toContain(`LLM Gate running on port ${port}`);
+  }, 40_000);
+
+  it('writes a client token next to a provider key in the settings file before the gate starts', async () => {
+    const settingsFile = path.join(outputDir, '.env');
+    fs.writeFileSync(settingsFile, 'UPSTREAM_MISTRAL_KEY=mk-for-the-launch-test\nLLM_GATE_CLIENT_TOKEN=\n');
+    try {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      expect(gate.launchModelGate({ port, execArgv: ['--import', 'tsx'], ignoreCooldown: true, envOverrides: { LEDGER_PATH: path.join(outputDir, 'ledger.sqlite') } }).launched).toBe(true);
+
+      const written = fs.readFileSync(settingsFile, 'utf8');
+      expect(written).toMatch(/^LLM_GATE_CLIENT_TOKEN=[0-9a-f]{64}$/m);
+      expect(fs.statSync(settingsFile).mode & 0o777).toBe(0o600);
+    } finally {
+      jest.restoreAllMocks();
+      await gate.waitForModelGate({ port, timeoutMs: 20_000 });
+      await gate.stopModelGate({ port });
+      fs.rmSync(settingsFile, { force: true });
+    }
   }, 40_000);
 });
 

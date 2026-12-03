@@ -50,7 +50,7 @@
       "id": "provider",
       "type": "cloud",
       "label": "Your AI provider",
-      "sublabel": "your login or API key",
+      "sublabel": "login or gate's key",
       "sources": [
         {
           "path": "src/llm-gate/forward.ts",
@@ -96,6 +96,24 @@
           "path": "src/llm-gate/memory.ts",
           "line": 194,
           "label": "the brain model folds"
+        },
+        {
+          "path": "src/models/slm.ts",
+          "line": 166,
+          "end_line": 169,
+          "label": "a missing model loads on the call"
+        },
+        {
+          "path": "src/models/pin.ts",
+          "line": 76,
+          "end_line": 90,
+          "label": "minute check: unload strangers, never warm"
+        },
+        {
+          "path": "src/models/pin.ts",
+          "line": 139,
+          "end_line": 147,
+          "label": "warm at start only"
         }
       ]
     },
@@ -166,6 +184,11 @@
       "from": 754,
       "to": 912,
       "label": "Later, while no request is in flight"
+    },
+    {
+      "from": 918,
+      "to": 1000,
+      "label": "Every minute, separately"
     }
   ],
   "messages": [
@@ -208,7 +231,7 @@
       "y": 382,
       "label": "3. new output: shorten it (gate model)",
       "variant": "emphasis",
-      "note": "Command, search and listing results only, from the newest turn; at most 3 s."
+      "note": "Newest command, search and listing results; at most 3 s. A missing model loads on this call."
     },
     {
       "id": "shorter",
@@ -241,7 +264,7 @@
       "y": 575,
       "label": "5. forwarded with every header the tool sent",
       "variant": "emphasis",
-      "note": "Your own login or API key; nothing is added or swapped."
+      "note": "Your tool's own login; a keyless program gets the gate's key."
     },
     {
       "id": "reply",
@@ -299,6 +322,15 @@
       "y": 885,
       "label": "summary row + one memory_fold row",
       "variant": "dashed"
+    },
+    {
+      "id": "pin-check",
+      "from": "gate",
+      "to": "models",
+      "y": 940,
+      "label": "one of ours missing? unload the strangers",
+      "variant": "dashed",
+      "note": "Never an SLM_PIN_COEXIST model; never loads ours on a timer."
     }
   ],
   "activations": [
@@ -346,7 +378,18 @@
       "items": [
         "forward_compressed: sent with some tool output shrunk; api_in_tok is roughly how many tokens went out",
         "forward_raw: sent unchanged; nothing was large enough, or Ollama was not running",
-        "memory_fold: the brain model folded a turn; nothing was sent to your provider"
+        "memory_fold: the brain model folded a turn; nothing was sent to your provider",
+        "upstream: the provider it went to; gate_key: 1 when the gate's own key paid for it"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "A program with no key of its own",
+      "items": [
+        "Names its provider in x-llm-upstream (anthropic, openai, google, mistral, ollama); anything else gets 400",
+        "Gets the gate's key only with no login of its own, from this computer, not from a web page, and with the token's value in x-llm-gate-token",
+        "The key goes only to that provider, over https; a wrong token gets the provider's 401, a key or token the gate lacks a 503",
+        "No key while the settings file is open to other user accounts; slm-gate restart makes the token"
       ]
     },
     {

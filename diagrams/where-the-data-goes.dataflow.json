@@ -296,8 +296,8 @@
       "dot": "emerald",
       "title": "What a row holds",
       "items": [
-        "Token counts before and after, the route taken, timings, which tool, how many tool schemas",
-        "Never the text of a prompt, a result or a reply",
+        "Token counts before and after, the route taken, timings, which tool, which provider, how many tool schemas",
+        "Never the text of a prompt, a result or a reply, and never a key or token",
         "Rows for your coding tool's traffic carry no price; only the optional cloud step of open decisions does"
       ]
     },

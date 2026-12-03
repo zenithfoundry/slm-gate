@@ -158,6 +158,9 @@ DOWNSTREAM_MCP={"url":"http://localhost:PORT/mcp"}
   under another server (`mcp__tech-lead-stack__get_skills`), the gate tells your coding tool those tools live on
   `slm-gate` and rewrites the names in what it returns.
 - If the tool also lists the toolbox as its own separate entry, remove that entry, or its tools appear twice.
+- The toolbox is started with none of slm-gate's settings: no keys, no `CLOUD_API_KEY`, no Langfuse keys, nothing
+  from `~/.slm-gate/.env`. slm-gate and the toolbox never see each other's settings. Give the toolbox its own in
+  the JSON's `env`: `{"command":"node","args":["/full/path/to/dist/mcp-server.mjs"],"env":{"ITS_SETTING":"value"}}`.
 - Without a toolbox, the MCP gate offers only its own tools: `condition_prompt`, which runs the same shrinking on
   text you send it, and `expand_elision`, `ask_elision` and `find_existing`.
 

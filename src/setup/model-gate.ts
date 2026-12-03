@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { CONFIG, CONFIG_ENV_KEYS } from '../config.js';
 import { claimWindow } from './claim.js';
+import { ensureClientToken } from './client-token.js';
 import type { ModelUse } from './local-models.js';
 
 /** Answered by the gate itself, never forwarded (src/llm-gate/server.ts). */
@@ -184,6 +185,8 @@ export function launchModelGate(params: {
   if (!params.ignoreCooldown && !claimWindow({ file: LAUNCH_MARKER, windowMs: LAUNCH_COOLDOWN_MS })) {
     return { launched: false, reason: 'another slm-gate session already launched it this minute' };
   }
+  // Before the gate reads its settings: a provider key without a client token gets a token written next to it.
+  ensureClientToken(path.join(CONFIG.HOME_DIR, '.env'));
   fs.mkdirSync(path.dirname(GATE_LOG_FILE), { recursive: true });
   const log = fs.openSync(GATE_LOG_FILE, 'a');
   try {

@@ -18,7 +18,8 @@ Two independently-runnable middleware layers plus one shared ledger:
   optionally forwards to a downstream MCP server; it intercepts skill/prompt payloads and runs a local
   small model to **compress, ground, and disambiguate** them before they reach the cloud model.
 - **Layer 2 `llm-gate`** — an OpenAI-**and**-Anthropic-compatible HTTP endpoint a client points its model
-  base URL at. Per request it **compresses and forwards** to the cloud with the tool's own login, metering
+  base URL at. Per request it **compresses and forwards** to the cloud with the tool's own login (or, for a
+  keyless program on this computer that names its provider in `x-llm-upstream`, with a key the gate holds), metering
   the token usage, and keeps a short **conversation memory** the local steps read.
 - **Ledger** — every request from either layer writes one SQLite row and (optionally) one Langfuse v4 trace.
 
@@ -103,6 +104,9 @@ overwrite, rename, or duplicate them.** `.env.example` is the single source of t
   **fully optional**: SQLite-only (no Langfuse creds) and TLS-absent must both work end-to-end.
 - **Ledger every model call.** Local model cost is `$0` but still record its latency and tokens.
 - **Secrets only via env.** Never commit `.env`; never hardcode keys; use `${VAR}` expansion in configs.
+- **A key the gate holds goes out only through `src/llm-gate/upstream-key.ts`.** Never log it, write it to the
+  ledger or Langfuse, put it in an error, or send it anywhere but its provider. Never start another program
+  (a toolbox) with slm-gate's settings in its environment: pass it through `withoutSlmGateSettings`.
 
 ---
 

@@ -29,6 +29,21 @@
       ]
     },
     {
+      "id": "client",
+      "type": "external",
+      "label": "Automated client",
+      "sublabel": "a program with no key",
+      "icon": "person",
+      "pos": [
+        40,
+        560
+      ],
+      "size": [
+        180,
+        64
+      ]
+    },
+    {
       "id": "mcp",
       "type": "backend",
       "label": "MCP gate",
@@ -226,7 +241,7 @@
       "id": "cloud",
       "type": "cloud",
       "label": "Your AI provider",
-      "sublabel": "your own login or API key",
+      "sublabel": "your login, or the gate's key",
       "pos": [
         820,
         470
@@ -319,6 +334,13 @@
       "variant": "emphasis"
     },
     {
+      "id": "named-request",
+      "from": "client",
+      "to": "llm",
+      "label": "names its provider, sends the token",
+      "variant": "security"
+    },
+    {
       "id": "reply-back",
       "from": "llm",
       "to": "tool",
@@ -340,7 +362,7 @@
       "id": "forward",
       "from": "llm",
       "to": "cloud",
-      "label": "forwarded with the tool's own login",
+      "label": "tool's own login, or the gate's key",
       "variant": "emphasis"
     },
     {
@@ -362,9 +384,20 @@
       "dot": "emerald",
       "title": "What it never does",
       "items": [
-        "Never answers a request itself: every request reaches your provider, only smaller",
-        "Never adds or swaps credentials: the tool's own headers go out as sent",
-        "Never changes code blocks, tables, paths, file reads or anything you typed"
+        "Never answers a request itself: every request it accepts reaches your provider, only smaller",
+        "Never adds or swaps a coding tool's credentials: its own headers go out as sent",
+        "Never changes code blocks, tables, paths, file reads or anything you typed",
+        "Never hands a toolbox any of slm-gate's settings or keys"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "A program with no key of its own",
+      "items": [
+        "Names its provider in x-llm-upstream; anything else gets 400",
+        "Gets the gate's key only from this computer, never from a web page, and only with the token's value in x-llm-gate-token",
+        "The key goes only to that provider, over https, and is never logged, recorded or shown",
+        "No key while the settings file is open to other user accounts; the token is made for you on restart"
       ]
     },
     {

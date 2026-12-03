@@ -40,6 +40,8 @@ until a second check, a minute later, finds it still there.
 | **A tool says it cannot connect (connection refused)** | The model gate is not running. `slm-gate doctor` says why; `slm-gate start` starts it. |
 | **Claude Code gets 404 errors** | Remove `/v1` from the end of `ANTHROPIC_BASE_URL`; Claude Code adds it itself. |
 | **"slm-gate only accepts requests from programs on this computer" (403)** | The address is not `localhost` or `127.0.0.1`, or the tool runs in a Docker container, a virtual machine or a web page from another site. |
+| **An automated client gets 503 "slm-gate cannot use its … key"** | The message says what to fix: a key or `LLM_GATE_CLIENT_TOKEN` that is not set (`slm-gate restart` makes the token when a key is set), an upstream address that is not https, or a settings file other user accounts can read or change (`chmod 600` on the file it names; no restart needed) ([automated clients](connect-your-tool.md#automated-clients-with-no-key-of-their-own)). |
+| **An automated client gets 401 from its provider** | The gate did not add its key. Its log line for the request says why, after `key_withheld=`: the client sent a login of its own, its `x-llm-gate-token` is missing or wrong, or it was sent by a web page or from another computer. The log is `~/.slm-gate/output/llm-gate.log` (from source: `output/llm-gate.log` in the checkout). |
 
 ## Commands you may need
 
@@ -128,11 +130,13 @@ a model sees anything. The dashboard's **Skill fidelity** card shows the count. 
 ## If the local models keep unloading
 
 `slm-gate` needs its two models loaded together. Ollama's slot count (`OLLAMA_MAX_LOADED_MODELS`) should be 2,
-exactly the pair ([Hardware](../reference/hardware.md#keep-both-models-loaded)). When anything loads a third
-model, one of the pair is evicted and the next call pays a reload. The usual cause is `ollama run
-some-other-model`. With `SLM_PIN_MODELS=on` (the default) the model gate checks every minute and, only when one
-of its models is missing, unloads the stranger and warms its own model back in. To see what is loaded, use
-`ollama ps`, never `ollama run`.
+exactly the pair, plus one for each model you keep loaded beside it in `SLM_PIN_COEXIST`
+([Hardware](../reference/hardware.md#keep-both-models-loaded)). When anything loads a model nobody planned for,
+one of the pair is evicted and the next call pays a reload. The usual cause is `ollama run some-other-model`.
+With `SLM_PIN_MODELS=on` (the default) the model gate checks every minute and, only when one of its models is
+missing, unloads every model that is neither one of slm-gate's nor in `SLM_PIN_COEXIST`. It never warms a
+model on a timer: the missing model loads again on slm-gate's next call. To see what is loaded, use `ollama ps`,
+never `ollama run`.
 
 ## Cloud API keys
 

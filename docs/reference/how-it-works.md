@@ -62,11 +62,19 @@ OpenAI Chat Completions, OpenAI Responses and Gemini) and makes one change befor
   keeps working. At most `DISTILL_BUDGET_MS` (3 seconds); after that, the original goes.
 
 The request then goes to the provider its address belongs to, with every header your coding tool sent, so your
-own login or API key is used; `slm-gate` never adds or swaps credentials. The reply streams back unchanged. Once
+own login or API key is used; `slm-gate` never adds or swaps a coding tool's credentials. (A program with no key of
+its own can name its provider instead and use a key the gate holds: see
+[automated clients](../npm/connect-your-tool.md#automated-clients-with-no-key-of-their-own).) The reply streams back unchanged. Once
 the reply is done, the turn is noted for the conversation memory; the brain model folds it into the summary
 later, only while the gate has no request in flight. Token counts, model lists and hello pings skip all of this.
 
-![One model request, step by step: the model gate shrinks new command, search and listing output (a saved decision is reused; the gate model shortens new output), forwards the smaller request to your provider with every header the tool sent, streams the reply back unchanged, logs a row, notes the turn, and later, while idle, the brain model folds the turn into the conversation memory](../diagrams/model-request.png)
+A local model that is not loaded loads on the call that needs it; if loading takes longer than
+`DISTILL_BUDGET_MS`, that request goes out with the original text. Separately, the model gate checks every
+minute: while one of its two models is missing, it unloads any model that is neither one of slm-gate's nor listed
+in `SLM_PIN_COEXIST`. It never loads its own models on a timer
+([Hardware](hardware.md#keep-both-models-loaded)).
+
+![One model request, step by step: the model gate shrinks new command, search and listing output (a saved decision is reused; the gate model shortens new output), forwards the smaller request to your provider with every header the tool sent, streams the reply back unchanged, logs a row, notes the turn, and later, while idle, the brain model folds the turn into the conversation memory; a missing local model loads on the call itself, and every minute the model gate unloads strangers (never SLM_PIN_COEXIST models) while one of its models is missing, without loading its own](../diagrams/model-request.png)
 
 Explore it: [model-request.html](../diagrams/model-request.html) (open in a browser; nodes expand, paths can be traced).
 
@@ -98,7 +106,9 @@ not using the gate yet: check its address setting and restart it.
 
 Neither gate needs an API key of its own. Every request that reaches the cloud is billed exactly as it would be
 without `slm-gate`: to the subscription or API key your coding tool is logged in with. `slm-gate` only makes those
-requests smaller. The `CLOUD_*` settings are separate and optional: only the open-decisions step's cloud tier and
+requests smaller. The one exception is a key you give the gate yourself (`UPSTREAM_*_KEY`) for an automated client
+that has none: requests that name that provider and qualify are billed to that key, and their ledger rows say so
+(`gate_key`). The `CLOUD_*` settings are separate and optional: only the open-decisions step's cloud tier and
 `SLM_PROVIDER=openai` read them.
 
 **Only programs on this computer** can reach the gate. It listens on `127.0.0.1` and `::1` only, accepts only
