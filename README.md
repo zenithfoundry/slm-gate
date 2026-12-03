@@ -32,7 +32,7 @@ Your coding tool sends huge files, long logs and sprawling command output to the
 It is two small servers, started for you:
 
 - The **MCP gate** sits in front of your tools (optionally a whole [toolbox](docs/README.md#glossary) such as Tech-Lead-Stack) and shrinks what they return before your coding tool sees it. It adds a few tools of its own: `expand_elision` gets cut lines back, `ask_elision` answers a question about them locally, and `find_existing` lists code your repository already has.
-- The **model gate** is a local address your coding tool sends its AI requests to. It shrinks the new tool output in each request, forwards it to the provider with your tool's own login, and keeps a short memory of the conversation so its local steps answer with the conversation in view.
+- The **model gate** is a local address your coding tool sends its AI requests to. It shrinks the new tool output in each request, forwards it to the provider with your tool's own login, and keeps a short memory of the conversation so its local steps answer with the conversation in view. A program with no provider key of its own can name its provider in an `x-llm-upstream` header and use a key the gate holds: [automated clients](docs/npm/connect-your-tool.md#automated-clients-with-no-key-of-their-own).
 
 Both record what they saved in a local ledger, which `slm-gate metrics`, the built-in dashboard and (optionally) Langfuse read. Nothing is billed differently, and less of your code leaves your machine.
 
@@ -40,7 +40,7 @@ Both record what they saved in a local ledger, which `slm-gate metrics`, the bui
 
 If a local model fails or runs out of time, the text it was working on goes on as it was.
 
-![The two paths: a tool call goes through the MCP gate (optional toolbox, then shrink long text; skills under the fidelity guard) and back smaller; a model request goes through the model gate (shrink new tool output, forward with the tool's own login) and the reply comes back unchanged while the brain model folds the conversation memory when idle](docs/diagrams/request-path.png)
+![The two paths: a tool call goes through the MCP gate (optional toolbox, then shrink long text; skills under the fidelity guard) and back smaller; a model request goes through the model gate (shrink new tool output, forward with the tool's own login, or with the gate's key for an automated client that names its provider and sends the token) and the reply comes back unchanged while the brain model folds the conversation memory when idle](docs/diagrams/request-path.png)
 
 Explore it: [request-path.html](docs/diagrams/request-path.html) (open in a browser; nodes expand, paths can be traced).
 

@@ -10,7 +10,7 @@
  *   under its own domain name, and any page can send cross-site requests to localhost.
  */
 import http from 'node:http';
-import { AddressInfo } from 'node:net';
+import { AddressInfo, isIPv4 } from 'node:net';
 import { log } from '../log.js';
 
 /** Names for this computer. Other spellings (`localhost.`, `127.1`, …) are refused: fail closed. */
@@ -41,6 +41,19 @@ function isLocalOrigin(origin: string): boolean {
 export function isLocalRequest(headers: http.IncomingHttpHeaders): boolean {
   if (!headers.host || !LOCAL_HOSTNAMES.has(hostnameOf(headers.host))) return false;
   return headers.origin === undefined || isLocalOrigin(headers.origin);
+}
+
+/**
+ * True for a connection from this computer's loopback interface: 127.0.0.0/8 or ::1, including 127.x written as
+ * an IPv4-mapped IPv6 address (`::ffff:127.0.0.1`), as a dual-stack socket reports an IPv4 peer. Unlike the Host
+ * header, the peer address is not the client's to choose.
+ *
+ * @param address A socket's `remoteAddress` (undefined once the socket has closed)
+ */
+export function isLoopbackAddress(address: string | undefined): boolean {
+  if (address === undefined) return false;
+  const mapped = /^::ffff:/i.test(address) ? address.slice('::ffff:'.length) : address;
+  return address === '::1' || (isIPv4(mapped) && mapped.startsWith('127.'));
 }
 
 function listenOn(params: { server: http.Server; host: string; port: number }): Promise<void> {

@@ -5333,7 +5333,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <rect x="187.55" y="555" width="302.4" height="18" rx="3" class="c-mask"/>
           <text x="338.75" y="565" class="t-edge-emphasis" font-size="11" text-anchor="middle">5. forwarded with every header the tool sent</text>
         </g>
-        <text data-detail="context" x="286.16666666666663" y="593" class="t-muted" font-size="7"><tspan x="286.16666666666663" dy="0">Your own login or API key;</tspan><tspan x="286.16666666666663" dy="11">nothing is added or</tspan><tspan x="286.16666666666663" dy="11">swapped.</tspan></text>
+        <text data-detail="context" x="286.16666666666663" y="593" class="t-muted" font-size="7"><tspan x="286.16666666666663" dy="0">Your tool&#39;s own login; a</tspan><tspan x="286.16666666666663" dy="11">keyless program gets the</tspan><tspan x="286.16666666666663" dy="11">gate&#39;s key.</tspan></text>
         </g>
 
         <g data-edge-from="provider" data-edge-to="gate" data-edge-label="6. reply, streamed" data-edge-key="9" data-edge-id="reply">
@@ -5434,15 +5434,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <text data-detail="context" x="267.16666666666663" y="122" class="t-muted" font-size="7" text-anchor="middle">src/llm-gate/server.ts</text>
         </g>
 
-        <g id="node-provider" data-node-id="provider" data-node-label="Your AI provider" tabindex="0" role="button" aria-label="Focus Your AI provider, your login or API key, Sequence participant" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="your login or API key" data-node-context="Sequence participant">
-          <title>Your AI provider · your login or API key · Sequence participant</title>
+        <g id="node-provider" data-node-id="provider" data-node-label="Your AI provider" tabindex="0" role="button" aria-label="Focus Your AI provider, login or gate&#39;s key, Sequence participant" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="login or gate&#39;s key" data-node-context="Sequence participant">
+          <title>Your AI provider · login or gate&#39;s key · Sequence participant</title>
           <rect x="348.3333333333333" y="72" width="124" height="60" rx="6" class="c-mask"/>
           <rect x="348.3333333333333" y="72" width="124" height="60" rx="6" class="c-cloud" data-animate="node" style="--step:2" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(354.3333333333333 78) scale(0.6875)">
             <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="410.3333333333333" y="108" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Your AI provider</text>
-          <text data-detail="context" x="410.3333333333333" y="122" class="t-muted" font-size="7" text-anchor="middle">your login or API key</text>
+          <text data-detail="context" x="410.3333333333333" y="122" class="t-muted" font-size="7" text-anchor="middle">login or gate&#39;s key</text>
         </g>
 
         <g id="node-shrink" data-node-id="shrink" data-node-label="Shrink new output" tabindex="0" role="button" aria-label="Focus Shrink new output, src/llm-gate/distill.ts, Sequence participant" aria-pressed="false" data-node-kind="backend" data-node-sublabel="src/llm-gate/distill.ts" data-node-context="Sequence participant">
@@ -5696,6 +5696,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <li>forward_compressed: sent with some tool output shrunk; api_in_tok is roughly how many tokens went out</li>
           <li>forward_raw: sent unchanged; nothing was large enough, or Ollama was not running</li>
           <li>memory_fold: the brain model folded a turn; nothing was sent to your provider</li>
+          <li>upstream: the provider it went to; gate_key: 1 when the gate&#39;s own key paid for it</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot cyan"></div>
+          <h3>A program with no key of its own</h3>
+        </div>
+        <ul>
+          <li>Names its provider in x-llm-upstream (anthropic, openai, google, mistral, ollama); anything else gets 400</li>
+          <li>Gets the gate&#39;s key only with no login of its own, from this computer, not from a web page, and with the token&#39;s value in x-llm-gate-token</li>
+          <li>The key goes only to that provider, over https; a wrong token gets the provider&#39;s 401, a key or token the gate lacks a 503</li>
+          <li>No key while the settings file is open to other user accounts; slm-gate restart makes the token</li>
         </ul>
       </div>
 
