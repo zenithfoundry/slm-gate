@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+* **models:** `SLM_PIN_COEXIST`, a comma-separated list of Ollama models the pinning check never unloads, for a model kept loaded beside slm-gate's pair (such as a local coding agent). `models:check` reports each one's loaded size and warns when the pair and these models do not fit in memory together.
+
+### Changed
+
+* **models:** the model gate's minute check no longer warms slm-gate's models. It loads them once at start; after that, a missing model loads on slm-gate's next call, and the minute check only unloads models that are neither slm-gate's nor listed in `SLM_PIN_COEXIST`.
+
 ## [1.5.1](https://github.com/zenithfoundry/slm-gate/compare/v1.5.0...v1.5.1) (2026-11-26)
 
 
