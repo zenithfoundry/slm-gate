@@ -35,8 +35,9 @@ if (isEntryPoint(import.meta.url)) {
   logLedgerInfo('llm-gate');
   getDb().pragma(`busy_timeout = ${LEDGER_BUSY_TIMEOUT_MS}`);
   if (CONFIG.LLM_GATE_DISTILL) warmUpLocalModel();
-  // Keep both models resident: a third model loaded by anything else evicts one of ours and every call
-  // after that pays a reload. Checks now and every minute; see src/models/pin.ts.
+  // Keep room for both models: a model loaded by anything else evicts one of ours. Loads the pair now; every
+  // minute after, it only unloads strangers (never SLM_PIN_COEXIST models) while one of ours is missing, which
+  // then loads on its next call. See src/models/pin.ts.
   startPinningModels();
   const langfuse = installLangfuseFlushLifecycle('llm-gate');
 

@@ -1,7 +1,8 @@
 /**
  * The model gate's HTTP server: receives a coding tool's provider request on this computer, distils the
- * tool results in its body (distill.ts), forwards it to the provider the wire format belongs to
- * (forward.ts), streams the answer back and writes the ledger row. Answers the health path itself.
+ * tool results in its body (distill.ts), forwards it to the provider the wire format belongs to, or to the one
+ * the request names in x-llm-upstream (forward.ts), adding that provider's key only when upstream-key.ts
+ * allows, streams the answer back and writes the ledger row. Answers the health path itself.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -16,9 +17,12 @@ import * as chatCompletions from './formats/chat-completions.js';
 import { conversationDiscriminator, conversationKey, JsonObject, ToolStats, WireFormatModule } from './formats/contract.js';
 import * as gemini from './formats/gemini.js';
 import * as responses from './formats/responses.js';
-import { ForwardOutcome, forwardRequest, resolveUpstream, SUPPORTED_PATHS, UpstreamRoute, WireFormat } from './forward.js';
+import {
+  ForwardOutcome, forwardRequest, resolveNamedUpstream, resolveUpstream, SUPPORTED_PATHS, UPSTREAM_HEADER, UpstreamRoute, WireFormat,
+} from './forward.js';
 import { noteTurn } from './memory.js';
 import { requestBodyProblem } from './request-schema.js';
+import { upstreamKeyDecision } from './upstream-key.js';
 import { asRequest } from '../models/busy.js';
 import { HEALTH_PATH } from '../setup/model-gate.js';
 import { requiredModels } from '../setup/local-models.js';
@@ -108,6 +112,8 @@ function recordRequest(params: {
   tools?: ToolStats | null;
   /** The conversation memory's state for this request (numbers only). */
   memory?: MemoryNote | null;
+  /** True when the gate added its own key for the named upstream (never the key itself). */
+  gateKey?: boolean;
 }): void {
   recordSafely({ reqId: params.reqId, path: params.path, write: () => writeLedgerRow(params) });
 }
@@ -122,7 +128,7 @@ function recordSafely(params: { reqId: string; path: string; write: () => void }
 }
 
 function writeLedgerRow(params: Parameters<typeof recordRequest>[0]): void {
-  const { reqId, path, body, parsed = null, route, outcome, distill = null, tools = null, memory = null } = params;
+  const { reqId, path, body, parsed = null, route, outcome, distill = null, tools = null, memory = null, gateKey = false } = params;
   const sent = params.sent ?? body;
   const distilled = sent !== body;
   writeEvent({
@@ -145,6 +151,9 @@ function writeLedgerRow(params: Parameters<typeof recordRequest>[0]): void {
       // Conversation memory: how much of this conversation the summary covers and how old it is. Never the text.
       ...(memory ? { memory } : {}),
       format: route?.format ?? null,
+      // The provider it went to, and whether it went on the gate's key rather than the client's own login.
+      upstream: route?.upstream ?? null,
+      ...(gateKey ? { gate_key: 1 } : {}),
       path,
       status: outcome.status,
       bytes_in: body.length,
@@ -191,7 +200,19 @@ async function handleRequestInner(params: {
     return;
   }
 
-  const route = resolveUpstream({ pathAndQuery: req.url || '/', headers: req.headers });
+  // A client that names its upstream gets that upstream or a 400; without the header the path decides, as for coding tools.
+  const named = req.headers[UPSTREAM_HEADER];
+  const resolved = named === undefined
+    ? { route: resolveUpstream({ pathAndQuery: req.url || '/', headers: req.headers }) }
+    : resolveNamedUpstream({ name: String(named), pathAndQuery: req.url || '/' });
+  if ('problem' in resolved) {
+    res.writeHead(400, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: { type: 'slm_gate_invalid_upstream', message: `slm-gate cannot forward this request: ${resolved.problem}` } }));
+    log.info('llm-gate', `${req.method} ${path} -> 400`, { reason: resolved.problem });
+    recordRequest({ reqId, path, body, route: null, outcome: { status: 400 } });
+    return;
+  }
+  const { route } = resolved;
   if (!route) {
     res.writeHead(404, { 'content-type': 'application/json' });
     res.end(JSON.stringify({
@@ -218,19 +239,37 @@ async function handleRequestInner(params: {
   // Measurement only, for the "tool definitions in context" card: how many tool schemas this request carries and how many stay deferred.
   const tools = parsed ? FORMATS[route.format].toolStats?.(parsed) ?? null : null;
 
+  const key = upstreamKeyDecision({ route, headers: req.headers, remoteAddress: req.socket.remoteAddress });
+  if (key.action === 'refuse') {
+    // Never forwarded without the key: the provider's 401 would not say which setting to fix.
+    res.writeHead(503, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({
+      error: {
+        type: 'slm_gate_upstream_key_missing',
+        message: `slm-gate cannot use its ${route.upstream} key: ${key.problem}. Fix it in ${CONFIG.HOME_DIR}/.env, then run slm-gate restart`,
+      },
+    }));
+    log.warn('llm-gate', `${req.method} ${path} -> 503`, { upstream: route.upstream, problem: key.problem });
+    if (route.generation) recordRequest({ reqId, path, body, parsed, route, outcome: { status: 503 } });
+    return;
+  }
+  const gateKey = key.action === 'add';
+
   const { sent, distill } = CONFIG.LLM_GATE_DISTILL
     ? await distilBody({ route, parsed, body })
     : { sent: body, distill: null };
-  const outcome = await forwardRequest({ req, res, body: sent, route });
+  const outcome = await forwardRequest({ req, res, body: sent, route, ...(gateKey ? { addHeaders: key.headers } : {}) });
   log.info('llm-gate', `${req.method} ${path} -> ${route.format} ${outcome.status}`, {
     ms: outcome.durationMs,
+    ...(route.named ? { upstream: route.upstream, gate_key: gateKey } : {}),
+    ...(key.action === 'as-received' && key.reason ? { key_withheld: key.reason } : {}),
     ...(sent === body ? {} : { distilled: `${body.length}->${sent.length}` }),
     ...(outcome.clientAborted ? { client_aborted: true } : {}),
   });
   // Conversation memory: note this turn now that the response is complete; the fold itself runs later, only
   // when this process has no request in flight (src/llm-gate/memory.ts).
   const memory = parsed && route.generation ? noteMemory({ route, parsed }) : null;
-  if (route.generation) recordRequest({ reqId, path, body, parsed, route, outcome, sent, distill, tools, memory });
+  if (route.generation) recordRequest({ reqId, path, body, parsed, route, outcome, sent, distill, tools, memory, gateKey });
 }
 
 /** What the ledger row says about the conversation's memory: numbers only, never the text. */
@@ -261,7 +300,8 @@ function noteMemory(params: { route: UpstreamRoute; parsed: JsonObject }): Memor
  *
  * Only programs on this computer are served (src/utils/local-only.ts); anything else gets a 403 and is
  * neither forwarded nor recorded. Every supported request is forwarded, unchanged and with the tool's own
- * login, to the provider its wire format belongs to (see forward.ts), and the response is streamed back
+ * login, to the provider its wire format belongs to (see forward.ts), or to the provider named in
+ * x-llm-upstream, with that provider's key only when upstream-key.ts allows. The response is streamed back
  * unchanged. Answers CORS preflights itself so web pages served from this computer can reach it.
  */
 export function requestListener(req: http.IncomingMessage, res: http.ServerResponse): void {
