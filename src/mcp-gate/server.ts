@@ -19,7 +19,7 @@ import type { Server as HttpServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
-import { CONFIG } from '../config.js';
+import { CONFIG, withoutSlmGateSettings } from '../config.js';
 import { log } from '../log.js';
 import { asRequest } from '../models/busy.js';
 import { isLocalRequest, listenOnThisComputer } from '../utils/local-only.js';
@@ -90,8 +90,11 @@ export async function createServer(options: { notices?: readonly { message: stri
       transport = new StdioClientTransport({
         command: CONFIG.DOWNSTREAM_MCP.command,
         args: CONFIG.DOWNSTREAM_MCP.args || [],
+        // The toolbox gets the environment it would have without slm-gate: none of slm-gate's settings (the
+        // provider keys, the client token, CLOUD_API_KEY and the Langfuse keys included), and its own
+        // DOWNSTREAM_MCP env on top. slm-gate and a toolbox never see each other's settings.
         // process.env's values are typed `string | undefined`; what is set is a string.
-        env: { ...process.env, ...(CONFIG.DOWNSTREAM_MCP.env || {}) } as Record<string, string>,
+        env: { ...withoutSlmGateSettings(process.env), ...(CONFIG.DOWNSTREAM_MCP.env || {}) } as Record<string, string>,
       });
     } else {
       transport = new StreamableHTTPClientTransport(new URL(CONFIG.DOWNSTREAM_MCP.url));
