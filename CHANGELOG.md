@@ -10,6 +10,23 @@
 
 * **models:** the model gate's minute check no longer warms slm-gate's models. It loads them once at start; after that, a missing model loads on slm-gate's next call, and the minute check only unloads models that are neither slm-gate's nor listed in `SLM_PIN_COEXIST`.
 
+## [1.6.0](https://github.com/zenithfoundry/slm-gate/compare/v1.5.1...v1.6.0) (2026-12-03)
+
+
+### Features
+
+* add SLM_PIN_COEXIST for coexisting models and improve model pinning logic ([b4c467a](https://github.com/zenithfoundry/slm-gate/commit/b4c467abe568ce252cbbbfa238d9919fc0d0ca94))
+* **llm-gate:** add start, stop, and restart commands for gate management ([ec5b084](https://github.com/zenithfoundry/slm-gate/commit/ec5b084b6692f7bf2756b7aee9bb7aa3a905d313))
+* **llm-gate:** route by x-llm-upstream, with optional gate-held keys for keyless local programs ([723d803](https://github.com/zenithfoundry/slm-gate/commit/723d8035afa1505fbfdb258c87aa3fcb61a9857f))
+* **llm-gate:** route by x-llm-upstream, with optional gate-held keys for keyless local programs ([3f0d613](https://github.com/zenithfoundry/slm-gate/commit/3f0d613b585e806d6bd52237cde1922395bf70cf))
+
+
+### Bug Fixes
+
+* **data:** update event statistics and timestamps for improved accuracy ([414bf51](https://github.com/zenithfoundry/slm-gate/commit/414bf51b4aee6882a08823c40a1508a8e5c917a9))
+* **llm-gate:** build each upstream address with URL setters, so a request can never change its host ([53c5c49](https://github.com/zenithfoundry/slm-gate/commit/53c5c497cef3ac818a6388c7153609e205822bf3))
+* **mcp-gate:** start a downstream toolbox with none of slm-gate's settings ([3f0d613](https://github.com/zenithfoundry/slm-gate/commit/3f0d613b585e806d6bd52237cde1922395bf70cf))
+
 ## [1.5.1](https://github.com/zenithfoundry/slm-gate/compare/v1.5.0...v1.5.1) (2026-11-26)
 
 
