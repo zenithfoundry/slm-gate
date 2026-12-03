@@ -80,8 +80,17 @@ const HOP_BY_HOP = new Set(['host', 'connection', 'content-length', 'transfer-en
 // countTokens is included because Gemini CLI sends it for prompts that carry media.
 const GEMINI_PATH = /^\/v1beta\/models\/([^/:]+):(generateContent|streamGenerateContent|countTokens)$/;
 
+/**
+ * The upstream address for a request: the configured base, with the request's path and query added through
+ * URL's own setters. Those can only ever change the path and the query, never the scheme, host or port, so
+ * nothing a client sends can point the gate at another address. Joining them as one string would let a path
+ * that does not start with `/` (`@other.host/…`) change the host.
+ */
 function upstreamUrl(params: { base: string; path: string; search: string }): URL {
-  return new URL(params.base.replace(/\/+$/, '') + params.path + params.search);
+  const url = new URL(params.base);
+  url.pathname = url.pathname.replace(/\/+$/, '') + params.path;
+  url.search = params.search;
+  return url;
 }
 
 /**
