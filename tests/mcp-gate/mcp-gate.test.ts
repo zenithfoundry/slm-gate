@@ -3,6 +3,7 @@ import { CallToolRequestSchema, CallToolResultSchema } from '@modelcontextprotoc
 
 // Mock config
 jest.unstable_mockModule('../../src/config.js', () => ({
+  withoutSlmGateSettings: (env: NodeJS.ProcessEnv) => env,
   CONFIG: {
     DOWNSTREAM_MCP: { command: 'echo' },
     MCP_GATE_TRANSPORT: 'stdio',

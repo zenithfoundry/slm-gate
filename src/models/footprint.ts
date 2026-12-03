@@ -1,11 +1,13 @@
 /**
  * What the configured local models cost this machine: warms them into Ollama, reads their sizes, and reports
- * them against the detected RAM so `models:check` can say whether the pair fits before the gates run.
+ * them against the detected RAM so `models:check` can say whether the pair fits before the gates run, together
+ * with any model kept loaded beside it (SLM_PIN_COEXIST).
  */
 import ollama from 'ollama';
 import { CONFIG } from '../config.js';
 import { log } from '../log.js';
 import { detectHardware, MIN_RAM_GB, modelsForRam, recommendPreset } from '../hardware.js';
+import { sameModel } from './pin.js';
 
 /**
  * Warms up the provided SLM models by sending a single, short prompt.
@@ -75,6 +77,26 @@ export async function getModelsFootprint(models: string[], client = ollama): Pro
 }
 
 /**
+ * Prints the loaded size of each model in SLM_PIN_COEXIST, as `ollama ps` reports it, and returns their total in
+ * bytes. A listed model that is not loaded is reported as such and counts nothing.
+ */
+async function reportCoexisting(client: typeof ollama): Promise<number> {
+  if (CONFIG.SLM_PIN_COEXIST.length === 0) return 0;
+  const running = (await client.ps()).models;
+  let totalBytes = 0;
+  for (const model of CONFIG.SLM_PIN_COEXIST) {
+    const found = running.find(m => sameModel(m.name, model));
+    if (found) {
+      console.log(`- ${model} (SLM_PIN_COEXIST): ${(found.size / (1024 * 1024 * 1024)).toFixed(2)} GB loaded`);
+      totalBytes += found.size;
+    } else {
+      console.log(`- ${model} (SLM_PIN_COEXIST): not loaded`);
+    }
+  }
+  return totalBytes;
+}
+
+/**
  * Generates and prints a detailed footprint report of the configured SLM models.
  * Used primarily for diagnostic purposes to ensure the user's models fit within their RAM budget.
  * 
@@ -117,11 +139,17 @@ export async function footprintReport(client = ollama): Promise<void> {
     
     const totalGB = (totalBytes / (1024 * 1024 * 1024)).toFixed(2);
     console.log(`Total footprint: ${totalGB} GB`);
+    const coexistBytes = await reportCoexisting(client);
     console.log(`Current RAM preset: ${CONFIG.RAM_PRESET}`);
 
     try {
       const hw = detectHardware();
       const workhorseRamGB = Math.max(MIN_RAM_GB, hw.totalRamGB - 8);
+      const withCoexistGB = (totalBytes + coexistBytes) / (1024 * 1024 * 1024);
+      if (CONFIG.SLM_PIN_COEXIST.length > 0 && withCoexistGB > workhorseRamGB) {
+        console.log(`\nWarning: the brain, the gate and the SLM_PIN_COEXIST models come to ${withCoexistGB.toFixed(2)} GB, more than the ${workhorseRamGB} GB this report leaves for models (${hw.totalRamGB} GB detected, less room for your other apps).`);
+        console.log(`When slm-gate's next call loads one of its models, Ollama itself may evict the coexisting model to make room. SLM_PIN_COEXIST only stops slm-gate's pinning from unloading it; pinning cannot prevent Ollama's own eviction. Choose smaller models or a lower NUM_CTX.`);
+      }
       const dedicatedPreset = recommendPreset(hw.totalRamGB);
       const workhorsePreset = recommendPreset(workhorseRamGB);
 
