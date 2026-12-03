@@ -43,6 +43,8 @@ const parseBoolean = (fallback: boolean) => z.string().optional().transform(v =>
   return v.toLowerCase() === 'on' || v.toLowerCase() === 'true' || v === '1';
 });
 const parseNumberArray = (fallback: number[]) => z.string().optional().transform(v => v ? v.split(',').map(n => parseInt(n.trim(), 10)) : fallback);
+// A comma-separated list of names: entries trimmed, empty ones dropped, blank = none.
+const parseStringList = () => z.string().optional().transform(v => v ? v.split(',').map(s => s.trim()).filter(Boolean) : []);
 // The toolbox to proxy: a command to start (stdio) or a URL (streamable HTTP). Anything else stops slm-gate
 // here, naming the setting, instead of silently running standalone.
 const downstreamMcpSchema = z.union([
@@ -87,9 +89,13 @@ export const envSchema = z.object({
   MEMORY_FOLD_INPUT_TOKENS: parseDerivedInteger(),
   MEMORY_FOLD_INTERVAL_MS: parseInteger(20000),
   MEMORY_MATCH_WINDOW_MS: parseInteger(600000),
-  // Keep the two local models loaded: when a model slm-gate does not use displaces one of its own, unload
-  // the stranger and warm the missing one back in (src/models/pin.ts). Off leaves Ollama's memory alone.
+  // Keep room for the two local models (src/models/pin.ts): the model gate loads them at start, then checks
+  // every minute and, while one is missing, unloads the models it does not use. It never warms them on a
+  // timer: a missing model loads on slm-gate's next call. Off leaves Ollama's memory alone.
   SLM_PIN_MODELS: parseBoolean(true),
+  // Ollama models the pinning check never unloads, e.g. a large coding model kept loaded beside slm-gate's
+  // pair (gpt-oss:120b). Comma-separated; a name without a tag means :latest. Each needs its own Ollama slot.
+  SLM_PIN_COEXIST: parseStringList(),
   SLM_BRAIN_MODEL: z.string().optional(), // resolved below
   SLM_GATE_MODEL: z.string().optional(),  // resolved below
   NUM_CTX: parseInteger(8192),
