@@ -33,7 +33,7 @@ beforeAll(async () => {
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', () => {
       const url = new URL(`http://127.0.0.1:${req.headers['x-upstream-port']}/v1/messages`);
-      void forwardRequest({ req, res, body: Buffer.concat(chunks), route: { format: 'anthropic', url, generation: true }, headersTimeoutMs: 200 });
+      void forwardRequest({ req, res, body: Buffer.concat(chunks), route: { format: 'anthropic', url, generation: true, upstream: 'anthropic' }, headersTimeoutMs: 200 });
     });
   }));
 });

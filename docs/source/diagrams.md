@@ -24,7 +24,7 @@ node's `sources` must point at files and line ranges that exist in this reposito
 
 | Diagram | Type | Embedded in | Shows |
 | :--- | :--- | :--- | :--- |
-| `request-path` | architecture | [README](../../README.md#how-it-works) | A tool call through the MCP gate and a model request through the model gate |
+| `request-path` | architecture | [README](../../README.md#how-it-works) | A tool call through the MCP gate, and a model request (from a coding tool, or from an automated client with no key) through the model gate |
 | `where-the-data-goes` | dataflow | [README](../../README.md#how-it-works) | Both gates write the ledger; metrics, the dashboard, the published copy and Langfuse read it |
 | `tool-call` | sequence | [How it works](../reference/how-it-works.md#what-happens-to-a-tool-call-mcp-gate) | One tool call, step by step |
 | `model-request` | sequence | [How it works](../reference/how-it-works.md#what-happens-to-a-model-request-model-gate) | One model request, step by step, and the memory fold |

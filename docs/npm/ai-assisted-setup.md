@@ -49,6 +49,8 @@ RULES
   and wait for my yes. Never delete a file. Remove something from a settings file only when I say yes.
 - Never ask me to paste a password, API key or token into this chat. Leave the value blank in the file, tell me
   the file and line, and I will type it in myself.
+- Never show or repeat the value of a key or of LLM_GATE_CLIENT_TOKEN, not even from a file you read.
+  `slm-gate config` hides them: use it to check that one is set.
 - If you cannot run commands yourself, give me one command at a time, tell me what it does in one sentence,
   and wait for me to paste back what it printed.
 - If something I need is missing (Node.js, Ollama, enough memory), stop. Tell me what is missing, why it is
@@ -114,8 +116,9 @@ One question at a time, with your default:
    DISTILL_PRESERVE_PATH. The local models and NUM_CTX always come from this computer's memory, never from a
    profile. The full comparison: https://github.com/zenithfoundry/slm-gate/blob/main/docs/npm/profiles.md
 7. Tell me, in two sentences, that extras exist and I can ask for any of them now or later: a savings dashboard
-   (Langfuse), separate settings for work and personal, a local cache for repeated questions, and running fully
-   on this computer. Set up an extra only if I ask for it.
+   (Langfuse), separate settings for work and personal, a local cache for repeated questions, running fully on
+   this computer, and provider keys held by slm-gate for programs of mine that have none (automated clients).
+   Set up an extra only if I ask for it.
 
 STEP 4: SHOW THE PLAN
 A numbered list of every change: each file, what changes in it, and its backup name; each command you will run
@@ -169,12 +172,27 @@ e. Toolbox, if I have one. DOWNSTREAM_MCP is one line of JSON saying how to star
    - A toolbox already running at a web address: {"url":"http://localhost:PORT/mcp"}
    If the tool also has the toolbox as its own separate entry, ask me whether to remove that entry (after a
    backup): otherwise its tools appear twice. If the toolbox has its own setup command that knows about
-   slm-gate, offer to run it now, following the toolbox's own instructions.
+   slm-gate, offer to run it now, following the toolbox's own instructions. slm-gate starts the toolbox with
+   none of slm-gate's own settings, keys included: anything the toolbox needs from its environment goes in the
+   JSON's "env", as the toolbox's own documentation names it.
 f. Plans, if I gave any. One plan: SUBSCRIPTION_PLAN. Plans with more than one company: PLAN_CLAUDE,
    PLAN_CHATGPT and PLAN_GEMINI. The plan supplies an estimate of my usage window's budget, which the savings
    figures use. Leave CLAUDE_WINDOW_BUDGET, CHATGPT_WINDOW_BUDGET and GEMINI_WINDOW_BUDGET blank unless I have
    measured one myself (the settings file says how).
-g. Run `slm-gate restart`. It starts slm-gate's background service with the new settings and loads both local
+g. Automated clients, only if I asked for that extra. A program on this computer with no provider key of its
+   own (a bot or an agent, not a coding tool) names its provider in an x-llm-upstream header, and slm-gate adds
+   a key it holds. Add the line for each provider I name to ~/.slm-gate/.env, blank: UPSTREAM_ANTHROPIC_KEY,
+   UPSTREAM_OPENAI_KEY, UPSTREAM_GEMINI_KEY or UPSTREAM_MISTRAL_KEY (Ollama needs none). Never put a key in a
+   tool's env block: the model gate reads keys from the settings file only. Ask me to type each key into its
+   line and to tell you when I am done. Leave LLM_GATE_CLIENT_TOKEN blank: the restart in h sees a key and no
+   token, writes a random token there, and makes the file readable by me only. Then tell me, without showing
+   the token, that my program must send its value (the text after LLM_GATE_CLIENT_TOKEN= in the settings file)
+   in an x-llm-gate-token header on every request, next to x-llm-upstream, that where the program keeps the
+   value is up to that program, and that copying the value does nothing until the program's code sends that
+   header (without it, the provider answers 401). If I type a key in later, `slm-gate restart` afterwards makes the token. The
+   rules and the error messages:
+   https://github.com/zenithfoundry/slm-gate/blob/main/docs/npm/connect-your-tool.md#automated-clients-with-no-key-of-their-own
+h. Run `slm-gate restart`. It starts slm-gate's background service with the new settings and loads both local
    models. If you found an old checkout (<old> being its folder), run `node <old>/dist/cli.js stop; slm-gate restart`
    instead, as one command: the old checkout restarts its own service unless it is stopped with its own command,
    and switching in one go keeps working any tool that sends its AI requests through slm-gate, this one included.
@@ -207,7 +225,7 @@ Tell me, in a short list:
   works (dragging it back out undoes that). To bring back its old settings or history first, I follow
   https://github.com/zenithfoundry/slm-gate/blob/main/docs/source/switch-to-npm.md#optional-bring-back-your-old-settings-and-history
 - That the extras are there whenever I ask: the savings dashboard, separate work and personal settings, the
-  local cache for repeated questions, and running fully on this computer.
+  local cache for repeated questions, running fully on this computer, and keys for automated clients.
 
 ALLOWED SETTINGS
 They go in ~/.slm-gate/.env (for every tool), or in the env of one tool's slm-gate entry (for that tool's MCP
@@ -221,6 +239,10 @@ Every setting that exists:
   `EMBED_MODEL`, `SEMCACHE`, `SEMCACHE_THRESHOLD`.
 - Background service (the model gate): `LLM_GATE_PORT`, `LLM_GATE_AUTOSTART`, `LLM_GATE_DISTILL`,
   `UPSTREAM_ANTHROPIC_URL`, `UPSTREAM_OPENAI_URL`, `UPSTREAM_CHATGPT_URL`, `UPSTREAM_GEMINI_URL`.
+- Automated clients with no provider key of their own (an extra; the keys are paid by the key's owner; these go
+  in the settings file only, never in a tool's env, and slm-gate writes the token itself):
+  `UPSTREAM_GEMINI_OPENAI_URL`, `UPSTREAM_MISTRAL_URL`, `UPSTREAM_OLLAMA_URL`, `UPSTREAM_ANTHROPIC_KEY`,
+  `UPSTREAM_OPENAI_KEY`, `UPSTREAM_GEMINI_KEY`, `UPSTREAM_MISTRAL_KEY`, `LLM_GATE_CLIENT_TOKEN`.
 - Coding tools and toolboxes: `DOWNSTREAM_MCP`, `TLS_ADAPTER`, `MCP_GATE_TRANSPORT`, `MCP_GATE_PORT`, `REPO_INDEX`.
 - Plans and savings figures: `PROVIDER`, `SUBSCRIPTION_PLAN`, `PLAN_CLAUDE`, `PLAN_CHATGPT`, `PLAN_GEMINI`,
   `CLAUDE_WINDOW_BUDGET`, `CHATGPT_WINDOW_BUDGET`, `GEMINI_WINDOW_BUDGET`, `PROVIDER_REGISTRY_PATH`,
@@ -250,7 +272,9 @@ ALLOWED COMMANDS
   `slm-gate restart`.
 - `slm-gate mcp` is only for a tool's entry. Never run it yourself: it waits silently for a tool to talk to it.
 - `slm-gate setup-dashboard`, only when I ask for the dashboard extra.
-- `node <old>/dist/cli.js stop; slm-gate restart`, only in STEP 5 g, when you found an old checkout.
+- `node <old>/dist/cli.js stop; slm-gate restart`, only in STEP 5 h, when you found an old checkout.
+- `chmod 600 ~/.slm-gate/.env`, only when slm-gate says the settings file can be read or changed by other user
+  accounts (it then uses no key).
 - `ollama --version`, `ollama list`, `ollama ps`, `ollama pull <model>`.
 - `node --version`, `which node`, `npm root -g`; `npm install -g`, `npm update -g` and `npm view`, for
   @zenithfoundry/slm-gate only.

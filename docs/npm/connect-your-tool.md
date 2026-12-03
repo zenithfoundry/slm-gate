@@ -66,6 +66,82 @@ Why some tools cannot:
 page from another site is refused, and so is a coding tool running inside a Docker container or a virtual
 machine.
 
+## Automated clients with no key of their own
+
+A program on this computer that holds no provider key (a bot or agent you run, not a coding tool with its own
+login) can send its requests through the model gate and use a key the gate holds. It names the provider in an
+`x-llm-upstream` header:
+
+| `x-llm-upstream` | Paths it accepts | Goes to | Key the gate adds |
+| :--- | :--- | :--- | :--- |
+| `anthropic` | `/v1/messages`, `/v1/messages/count_tokens` | `UPSTREAM_ANTHROPIC_URL` | `UPSTREAM_ANTHROPIC_KEY` as `x-api-key`, plus `anthropic-version: 2023-06-01` when the request names no version |
+| `openai` | `/v1/chat/completions`, `/v1/responses` | `UPSTREAM_OPENAI_URL` | `UPSTREAM_OPENAI_KEY` as `Authorization: Bearer` |
+| `google` | `/v1/chat/completions` | `UPSTREAM_GEMINI_OPENAI_URL` (Gemini's OpenAI-compatible API) | `UPSTREAM_GEMINI_KEY` as `Authorization: Bearer` |
+| `mistral` | `/v1/chat/completions` | `UPSTREAM_MISTRAL_URL` | `UPSTREAM_MISTRAL_KEY` as `Authorization: Bearer` |
+| `ollama` | `/v1/chat/completions` | `UPSTREAM_OLLAMA_URL` (blank: `OLLAMA_HOST` followed by `/v1`) | none |
+
+Set it up once, one step at a time:
+
+1. Find slm-gate's settings file: `slm-gate doctor` prints it ("Settings file is present (…)"). It is
+   `~/.slm-gate/.env` for an npm install, and `.env` in the checkout when you run slm-gate from source
+   (`pnpm run slm-gate doctor`). With both on one computer, the running gate reads the one of the install that
+   started it.
+2. Open it in an editor and put each provider key after its `UPSTREAM_…_KEY=`. A file made before these
+   settings existed has no such lines: add each one once. Keep one line per setting; when a name appears twice,
+   the last line wins.
+3. Restart the model gate: `slm-gate restart` (from source: `pnpm run slm-gate restart` in the checkout). It
+   sees a key and no token, so before the gate starts it writes `LLM_GATE_CLIENT_TOKEN=` with a new random token
+   into the same file, makes the file readable by you only, and prints where. You make nothing yourself. (A token
+   that is already set is never replaced; one you set yourself must be at least 32 characters.)
+4. Give your client that token's **value**: the 64 characters after `LLM_GATE_CLIENT_TOKEN=` in the settings
+   file. The client must send it in an `x-llm-gate-token` header on every request, next to `x-llm-upstream`.
+   Where the client keeps the value is up to the client, usually its own `.env` under a name its code reads.
+   Copying it there does nothing until the client's code puts it in that header.
+
+To try it, run this in a terminal. It reads the token from the settings file (here an npm install's; from
+source, use `.env` in the checkout) and passes it to curl through a pipe, so the token is never typed, shown, or
+visible to other accounts in the process list:
+
+```bash
+curl http://localhost:8787/v1/chat/completions \
+  -H 'content-type: application/json' \
+  -H 'x-llm-upstream: mistral' \
+  -H @<(grep '^LLM_GATE_CLIENT_TOKEN=' ~/.slm-gate/.env | tail -n 1 | sed 's/^LLM_GATE_CLIENT_TOKEN=/x-llm-gate-token: /') \
+  -d '{"model":"mistral-small-latest","messages":[{"role":"user","content":"hi"}]}'
+```
+
+The gate adds the key only when all of these hold. Otherwise it forwards the request as it came, with no key,
+and a provider that needs one answers `401`; the gate's log line for the request says which rule failed, after
+`key_withheld=`:
+
+- The request names its upstream.
+- It carries no login of its own: no `authorization`, `x-api-key` or `x-goog-api-key` header. A client that
+  sends its own key keeps using it.
+- The connection comes from a loopback address (this computer).
+- No web page sent it: it has no `Origin`, `Sec-Fetch-Site` or `Sec-Fetch-Dest` header. Programs send none;
+  browsers always do. (Node's `fetch` sends `Sec-Fetch-Mode`, which is fine.)
+- Its `x-llm-gate-token` header matches `LLM_GATE_CLIENT_TOKEN`. No key is used until the token is set: without
+  it, any program on this computer could spend your keys.
+
+The key then goes only over https, with the provider's certificate checked, or to an address on this computer.
+And, as ssh does with a private key, no key is used while the settings file can be read or changed by another
+user account on this computer: fix it with `chmod 600` on that file, which counts at once.
+
+The other answers, and nothing is forwarded for either:
+
+- `400`: the `x-llm-upstream` value is unknown, or that upstream does not accept the path (for example
+  `anthropic` on `/v1/chat/completions`).
+- `503`: the gate cannot use that key safely. The message says what to fix: the key is not set,
+  `LLM_GATE_CLIENT_TOKEN` is not set, the upstream's address is not https, or the settings file can be read or
+  changed by other user accounts. Fix it in slm-gate's settings file, then run `slm-gate restart` (a `chmod 600`
+  needs no restart). The gate reads only that file: a key in your shell or in a tool's MCP `env` block is never
+  seen.
+
+The gate never forwards its own two headers. Each request's ledger row names the provider (`upstream` in its
+`meta`) and carries `gate_key: 1` when it went out on the gate's key, so a cost or a failure can be traced to one
+provider and one key. Streaming, timeouts and the shrinking of tool output work as they do for coding tools. A
+request without `x-llm-upstream` is forwarded exactly as before and never gets a key.
+
 ---
 
 Next: [Daily use](daily-use.md)

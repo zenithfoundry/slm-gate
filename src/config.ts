@@ -65,6 +65,12 @@ const parseDownstreamMcp = () => z.string().optional().transform((v, ctx): Downs
   return z.NEVER;
 });
 
+// A key or token is one word of visible ASCII characters, so it can go into an HTTP header exactly as written,
+// and a paste with a space or a line break in it fails at start-up instead of in the middle of a request.
+// zod's error names the setting and never quotes the value.
+const VISIBLE_WORD = /^[\x21-\x7e]+$/;
+const secretSetting = (name: string) => z.string().regex(VISIBLE_WORD, `${name} must be one word of visible characters (no spaces or line breaks)`);
+
 export const envSchema = z.object({
   // STEP 1
   SLM_PROVIDER: z.enum(['ollama', 'openai']).default('ollama'),
@@ -118,6 +124,21 @@ export const envSchema = z.object({
   UPSTREAM_OPENAI_URL: z.string().url().default('https://api.openai.com/v1'),
   UPSTREAM_CHATGPT_URL: z.string().url().default('https://chatgpt.com/backend-api/codex'),
   UPSTREAM_GEMINI_URL: z.string().url().default('https://generativelanguage.googleapis.com'),
+  // Further upstreams an automated client can name with the x-llm-upstream header (src/llm-gate/forward.ts):
+  // Google's OpenAI-compatible endpoint, Mistral, and Ollama's OpenAI-compatible API.
+  UPSTREAM_GEMINI_OPENAI_URL: z.string().url().default('https://generativelanguage.googleapis.com/v1beta/openai'),
+  UPSTREAM_MISTRAL_URL: z.string().url().default('https://api.mistral.ai/v1'),
+  UPSTREAM_OLLAMA_URL: z.string().url().optional(), // resolved below
+  // The keys the gate adds for a client that names an upstream and sends no login of its own: only from this
+  // computer, and only with an x-llm-gate-token matching LLM_GATE_CLIENT_TOKEN, which must be set for any key to
+  // be used (src/llm-gate/upstream-key.ts). 32 characters at the least, so it cannot be guessed by trying.
+  UPSTREAM_ANTHROPIC_KEY: secretSetting('UPSTREAM_ANTHROPIC_KEY').optional(),
+  UPSTREAM_OPENAI_KEY: secretSetting('UPSTREAM_OPENAI_KEY').optional(),
+  UPSTREAM_GEMINI_KEY: secretSetting('UPSTREAM_GEMINI_KEY').optional(),
+  UPSTREAM_MISTRAL_KEY: secretSetting('UPSTREAM_MISTRAL_KEY').optional(),
+  LLM_GATE_CLIENT_TOKEN: secretSetting('LLM_GATE_CLIENT_TOKEN')
+    .min(32, 'LLM_GATE_CLIENT_TOKEN must be at least 32 characters; make one with `openssl rand -hex 32`')
+    .optional(),
   DOWNSTREAM_MCP: parseDownstreamMcp(),
   MCP_GATE_TRANSPORT: z.enum(['stdio', 'http']).default('stdio'),
   MCP_GATE_PORT: parseInteger(8788),
@@ -209,6 +230,22 @@ const envInput = Object.fromEntries(Object.entries(process.env).filter(([, value
  * block of whichever coding tool happened to start it (src/setup/model-gate.ts).
  */
 export const CONFIG_ENV_KEYS: readonly string[] = Object.keys(envSchema.shape);
+
+/**
+ * A copy of an environment without any variable slm-gate's configuration reads, for starting a program that is
+ * not slm-gate (a downstream toolbox). slm-gate's settings, its keys and tokens among them, are slm-gate's alone:
+ * dotenv has copied slm-gate's .env into this process's environment above, and a child process inherits whatever
+ * environment it is given. A toolbox's own settings go in DOWNSTREAM_MCP's `env`.
+ *
+ * @param env The environment to copy (process.env)
+ * @returns The same variables minus every name in CONFIG_ENV_KEYS
+ */
+export function withoutSlmGateSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !CONFIG_ENV_KEYS.includes(name)));
+}
+
+/** The model gate's keys and client token, which `slm-gate config` prints only as <SET> or <UNSET>. */
+const GATE_SECRET_SETTINGS = ['UPSTREAM_ANTHROPIC_KEY', 'UPSTREAM_OPENAI_KEY', 'UPSTREAM_GEMINI_KEY', 'UPSTREAM_MISTRAL_KEY', 'LLM_GATE_CLIENT_TOKEN'] as const;
 const parsedEnv = envSchema.parse(envInput);
 
 const preset = ramPresets[parsedEnv.RAM_PRESET] || ramPresets['custom'];
@@ -254,6 +291,8 @@ export const CONFIG = Object.freeze({
   MEMORY_MAX_TOKENS: parsedEnv.MEMORY_MAX_TOKENS ?? (roomy ? 400 : 300),
   MEMORY_FOLD_INPUT_TOKENS: parsedEnv.MEMORY_FOLD_INPUT_TOKENS ?? (roomy ? 3000 : 2000),
   RESOLVER_PROMPT_TOKENS: parsedEnv.RESOLVER_PROMPT_TOKENS ?? (roomy ? 3000 : 2000),
+  // Ollama serves its OpenAI-compatible API under /v1, the address src/models/slm.ts calls too.
+  UPSTREAM_OLLAMA_URL: parsedEnv.UPSTREAM_OLLAMA_URL ?? `${parsedEnv.OLLAMA_HOST.replace(/\/+$/, '')}/v1`,
   // Where every session looks for, and starts, the one shared model gate: LLM_GATE_PORT as slm-gate's own
   // .env sets it. LLM_GATE_PORT above prefers the process environment, so a value in one coding tool's MCP
   // env block (or the shell) would send that session to another port, where it would start a second gate.
@@ -291,6 +330,10 @@ if (isEntryPoint(import.meta.url)) {
 
   if (redactedConfig.LANGFUSE_PUBLIC_KEY) redactedConfig.LANGFUSE_PUBLIC_KEY = '<SET>';
   else redactedConfig.LANGFUSE_PUBLIC_KEY = '<UNSET>';
+
+  for (const key of GATE_SECRET_SETTINGS) {
+    redactedConfig[key] = CONFIG[key] ? '<SET>' : '<UNSET>';
+  }
 
   console.log(JSON.stringify(redactedConfig, null, 2));
 

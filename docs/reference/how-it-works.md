@@ -62,7 +62,9 @@ OpenAI Chat Completions, OpenAI Responses and Gemini) and makes one change befor
   keeps working. At most `DISTILL_BUDGET_MS` (3 seconds); after that, the original goes.
 
 The request then goes to the provider its address belongs to, with every header your coding tool sent, so your
-own login or API key is used; `slm-gate` never adds or swaps credentials. The reply streams back unchanged. Once
+own login or API key is used; `slm-gate` never adds or swaps a coding tool's credentials. (A program with no key of
+its own can name its provider instead and use a key the gate holds: see
+[automated clients](../npm/connect-your-tool.md#automated-clients-with-no-key-of-their-own).) The reply streams back unchanged. Once
 the reply is done, the turn is noted for the conversation memory; the brain model folds it into the summary
 later, only while the gate has no request in flight. Token counts, model lists and hello pings skip all of this.
 
@@ -98,7 +100,9 @@ not using the gate yet: check its address setting and restart it.
 
 Neither gate needs an API key of its own. Every request that reaches the cloud is billed exactly as it would be
 without `slm-gate`: to the subscription or API key your coding tool is logged in with. `slm-gate` only makes those
-requests smaller. The `CLOUD_*` settings are separate and optional: only the open-decisions step's cloud tier and
+requests smaller. The one exception is a key you give the gate yourself (`UPSTREAM_*_KEY`) for an automated client
+that has none: requests that name that provider and qualify are billed to that key, and their ledger rows say so
+(`gate_key`). The `CLOUD_*` settings are separate and optional: only the open-decisions step's cloud tier and
 `SLM_PROVIDER=openai` read them.
 
 **Only programs on this computer** can reach the gate. It listens on `127.0.0.1` and `::1` only, accepts only

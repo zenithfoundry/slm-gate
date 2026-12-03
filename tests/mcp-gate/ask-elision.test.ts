@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
 jest.unstable_mockModule('../../src/config.js', () => ({
+  withoutSlmGateSettings: (env: NodeJS.ProcessEnv) => env,
   CONFIG: {
     LEDGER_PATH: ':memory:',
     DOWNSTREAM_MCP: { command: 'echo' },

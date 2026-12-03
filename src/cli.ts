@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isPackageInstall, resolveHomeDir } from './home-dir.js';
+import { ensureClientToken } from './setup/client-token.js';
 
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -244,7 +245,11 @@ Commands:
 
     const layersToStart = [];
     if (layer === 'mcp' || layer === 'both') layersToStart.push('src/mcp-gate/index.ts');
-    if (layer === 'llm' || layer === 'both') layersToStart.push('src/llm-gate/index.ts');
+    if (layer === 'llm' || layer === 'both') {
+      // As when the gate starts in the background: a provider key without a client token gets one first.
+      ensureClientToken(path.join(resolveHomeDir({ installDir: ROOT_DIR, env: process.env, userHome: os.homedir() }), '.env'));
+      layersToStart.push('src/llm-gate/index.ts');
+    }
 
     for (const src of layersToStart) {
       const { command: cmd, args: cmdArgs } = getRunPath(src);

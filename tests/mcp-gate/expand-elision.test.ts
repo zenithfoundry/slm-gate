@@ -7,6 +7,7 @@ import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
 // A tiny page budget so a 100-line document needs several pages.
 jest.unstable_mockModule('../../src/config.js', () => ({
+  withoutSlmGateSettings: (env: NodeJS.ProcessEnv) => env,
   CONFIG: {
     LEDGER_PATH: ':memory:',
     DOWNSTREAM_MCP: { command: 'echo' },

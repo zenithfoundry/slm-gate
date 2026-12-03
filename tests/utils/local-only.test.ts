@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
-import { isLocalRequest, listenOnThisComputer } from '../../src/utils/local-only.js';
+import { isLocalRequest, isLoopbackAddress, listenOnThisComputer } from '../../src/utils/local-only.js';
 
 describe('isLocalRequest', () => {
   it.each(['localhost:8787', '127.0.0.1:8787', '[::1]:8787', 'LOCALHOST:8787', 'localhost'])('accepts a request addressed to %s', host => {
@@ -43,6 +43,20 @@ describe('isLocalRequest', () => {
 
   it('refuses every web page served from another machine', () => {
     fc.assert(fc.property(remote, url => !isLocalRequest({ host: 'localhost:8787', origin: url.origin })));
+  });
+});
+
+describe('isLoopbackAddress', () => {
+  it.each(['127.0.0.1', '127.1.2.3', '::1', '::ffff:127.0.0.1', '::FFFF:127.0.0.1'])('accepts the loopback peer %s', address => {
+    expect(isLoopbackAddress(address)).toBe(true);
+  });
+
+  it.each(['192.168.1.5', '10.0.0.1', '::ffff:192.168.1.5', 'fe80::1', '::', '0.0.0.0', '127.0.0.1.evil.test', ''])('refuses the peer %p', address => {
+    expect(isLoopbackAddress(address)).toBe(false);
+  });
+
+  it('refuses a socket with no peer address (already closed)', () => {
+    expect(isLoopbackAddress(undefined)).toBe(false);
   });
 });
 

@@ -50,7 +50,7 @@
       "id": "provider",
       "type": "cloud",
       "label": "Your AI provider",
-      "sublabel": "your login or API key",
+      "sublabel": "login or gate's key",
       "sources": [
         {
           "path": "src/llm-gate/forward.ts",
@@ -241,7 +241,7 @@
       "y": 575,
       "label": "5. forwarded with every header the tool sent",
       "variant": "emphasis",
-      "note": "Your own login or API key; nothing is added or swapped."
+      "note": "Your tool's own login; a keyless program gets the gate's key."
     },
     {
       "id": "reply",
@@ -346,7 +346,18 @@
       "items": [
         "forward_compressed: sent with some tool output shrunk; api_in_tok is roughly how many tokens went out",
         "forward_raw: sent unchanged; nothing was large enough, or Ollama was not running",
-        "memory_fold: the brain model folded a turn; nothing was sent to your provider"
+        "memory_fold: the brain model folded a turn; nothing was sent to your provider",
+        "upstream: the provider it went to; gate_key: 1 when the gate's own key paid for it"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "A program with no key of its own",
+      "items": [
+        "Names its provider in x-llm-upstream (anthropic, openai, google, mistral, ollama); anything else gets 400",
+        "Gets the gate's key only with no login of its own, from this computer, not from a web page, and with the token's value in x-llm-gate-token",
+        "The key goes only to that provider, over https; a wrong token gets the provider's 401, a key or token the gate lacks a 503",
+        "No key while the settings file is open to other user accounts; slm-gate restart makes the token"
       ]
     },
     {
