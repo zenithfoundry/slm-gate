@@ -42,3 +42,20 @@ describe('the model gate\'s keys and client token', () => {
     expect(withoutSlmGateSettings(env)).toEqual({ PATH: '/usr/bin', HOME: '/Users/someone' });
   });
 });
+
+describe('SLM_PIN_COEXIST', () => {
+  const coexist = (value: string | undefined) => envSchema.parse({ SLM_PIN_COEXIST: value }).SLM_PIN_COEXIST;
+
+  it('is an empty list when unset or blank', () => {
+    expect(coexist(undefined)).toEqual([]);
+    expect(coexist('')).toEqual([]);
+  });
+
+  it('reads a single model name', () => {
+    expect(coexist('gpt-oss:120b')).toEqual(['gpt-oss:120b']);
+  });
+
+  it('trims each name in a spaced list and drops empty entries', () => {
+    expect(coexist(' gpt-oss:120b , qwen3-coder ,, ')).toEqual(['gpt-oss:120b', 'qwen3-coder']);
+  });
+});

@@ -68,7 +68,13 @@ its own can name its provider instead and use a key the gate holds: see
 the reply is done, the turn is noted for the conversation memory; the brain model folds it into the summary
 later, only while the gate has no request in flight. Token counts, model lists and hello pings skip all of this.
 
-![One model request, step by step: the model gate shrinks new command, search and listing output (a saved decision is reused; the gate model shortens new output), forwards the smaller request to your provider with every header the tool sent, streams the reply back unchanged, logs a row, notes the turn, and later, while idle, the brain model folds the turn into the conversation memory](../diagrams/model-request.png)
+A local model that is not loaded loads on the call that needs it; if loading takes longer than
+`DISTILL_BUDGET_MS`, that request goes out with the original text. Separately, the model gate checks every
+minute: while one of its two models is missing, it unloads any model that is neither one of slm-gate's nor listed
+in `SLM_PIN_COEXIST`. It never loads its own models on a timer
+([Hardware](hardware.md#keep-both-models-loaded)).
+
+![One model request, step by step: the model gate shrinks new command, search and listing output (a saved decision is reused; the gate model shortens new output), forwards the smaller request to your provider with every header the tool sent, streams the reply back unchanged, logs a row, notes the turn, and later, while idle, the brain model folds the turn into the conversation memory; a missing local model loads on the call itself, and every minute the model gate unloads strangers (never SLM_PIN_COEXIST models) while one of its models is missing, without loading its own](../diagrams/model-request.png)
 
 Explore it: [model-request.html](../diagrams/model-request.html) (open in a browser; nodes expand, paths can be traced).
 

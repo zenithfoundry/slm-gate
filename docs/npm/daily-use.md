@@ -130,11 +130,13 @@ a model sees anything. The dashboard's **Skill fidelity** card shows the count. 
 ## If the local models keep unloading
 
 `slm-gate` needs its two models loaded together. Ollama's slot count (`OLLAMA_MAX_LOADED_MODELS`) should be 2,
-exactly the pair ([Hardware](../reference/hardware.md#keep-both-models-loaded)). When anything loads a third
-model, one of the pair is evicted and the next call pays a reload. The usual cause is `ollama run
-some-other-model`. With `SLM_PIN_MODELS=on` (the default) the model gate checks every minute and, only when one
-of its models is missing, unloads the stranger and warms its own model back in. To see what is loaded, use
-`ollama ps`, never `ollama run`.
+exactly the pair, plus one for each model you keep loaded beside it in `SLM_PIN_COEXIST`
+([Hardware](../reference/hardware.md#keep-both-models-loaded)). When anything loads a model nobody planned for,
+one of the pair is evicted and the next call pays a reload. The usual cause is `ollama run some-other-model`.
+With `SLM_PIN_MODELS=on` (the default) the model gate checks every minute and, only when one of its models is
+missing, unloads every model that is neither one of slm-gate's nor in `SLM_PIN_COEXIST`. It never warms a
+model on a timer: the missing model loads again on slm-gate's next call. To see what is loaded, use `ollama ps`,
+never `ollama run`.
 
 ## Cloud API keys
 

@@ -66,9 +66,9 @@ feels sluggish after starting `slm-gate`, or models keep unloading:
    The KV cache grows with it: roughly 2 to 3 GB per 32k tokens for a 4B model, more for bigger ones.
    `ollama ps` shows the context each loaded model actually got.
 2. **Then a smaller brain model.** Drop one row in the table above.
-3. **Do not drop to one Ollama slot** while `SLM_PIN_MODELS=on`: the gate would keep reloading its missing
-   model and Ollama would keep evicting the other. If you must run with `OLLAMA_MAX_LOADED_MODELS=1`, set
-   `SLM_PIN_MODELS=off` too, and accept a reload every time the two models take turns.
+3. **Do not drop to one Ollama slot** while `SLM_PIN_MODELS=on`: every call would load its missing model and
+   Ollama would evict the other. If you must run with `OLLAMA_MAX_LOADED_MODELS=1`, set `SLM_PIN_MODELS=off`
+   too, and accept a reload every time the two models take turns.
 
 Then `slm-gate restart` and `slm-gate doctor`. Pull any new model first: `ollama pull <model>`.
 
@@ -85,9 +85,26 @@ launchctl setenv OLLAMA_MAX_LOADED_MODELS 2
 export OLLAMA_MAX_LOADED_MODELS=2
 ```
 
-With `SLM_PIN_MODELS=on` (the default), the model gate checks every minute and, only when one of its models is
-missing, unloads the stranger and warms its own back in. Check what is loaded with `ollama ps`, never with
-`ollama run`, which loads the model you name and evicts one of the pair.
+With `SLM_PIN_MODELS=on` (the default), the model gate loads both models at start, then checks every minute.
+Only when one of its models is missing, it unloads every model that is neither one of slm-gate's nor listed in
+`SLM_PIN_COEXIST`. It never warms a model on a timer: the missing model loads again on slm-gate's next call.
+Check what is loaded with `ollama ps`, never with `ollama run`, which loads the model you name and evicts one of
+the pair.
+
+### Another model kept loaded beside the pair
+
+To keep a model of your own loaded in the same Ollama, such as a large local coding model, name it in
+`SLM_PIN_COEXIST` (for example `gpt-oss:120b`). The minute check then never unloads it. Three things make it
+stay loaded:
+
+- **A slot of its own.** `OLLAMA_MAX_LOADED_MODELS` must be at least 2 plus the number of coexisting models: 3
+  for one.
+- **The server's keep-alive.** slm-gate's `OLLAMA_KEEP_ALIVE` applies only to slm-gate's own calls. Clients such
+  as Claude Code send no keep-alive, so your model gets the Ollama server's own `OLLAMA_KEEP_ALIVE`; set it to
+  `-1` there to never unload it.
+- **Enough memory for all of them together.** If the pair and your model do not fit at once, Ollama itself
+  evicts a model when slm-gate's next call loads one of its own. `SLM_PIN_COEXIST` cannot prevent that.
+  `slm-gate models:check` shows each coexisting model's loaded size and warns when they do not fit.
 
 ### macOS with Homebrew: the launch file
 
@@ -106,8 +123,13 @@ then swapped in and out, replies get slow, and context is cut.
    </dict>
    ```
    `OLLAMA_CONTEXT_LENGTH` should match `NUM_CTX`, and `OLLAMA_KEEP_ALIVE` should match the same setting in
-   `slm-gate`'s settings file.
-3. Load it without Homebrew: `launchctl load ~/Library/LaunchAgents/homebrew.mxcl.ollama.plist`
+   `slm-gate`'s settings file. With a model in `SLM_PIN_COEXIST`, use one more slot for each (`3` for one) and
+   `-1` for `OLLAMA_KEEP_ALIVE`, so the server never unloads that model; slm-gate's own calls still send its
+   setting.
+3. Quit the Ollama app (the llama in the menu bar) if it is running. Only one Ollama server can own port
+   11434: while the app holds it, the server from this launch file cannot bind the port, and none of the
+   settings above apply.
+4. Load it without Homebrew: `launchctl load ~/Library/LaunchAgents/homebrew.mxcl.ollama.plist`
 
 More in the [Ollama FAQ](https://docs.ollama.com/faq).
 
