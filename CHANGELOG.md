@@ -14,6 +14,36 @@
 
 * **mcp-gate:** a local-model failure note (`# Note` with `[resolver_*]` or `[distill_*]`) is returned only to the call where the failure happened and is no longer stored in the conditioning or semantic cache. Before, one brief Ollama outage was replayed on every later cache hit as "the local model could not be reached". Opening the ledger now deletes cached rows that an earlier build stored with such a note.
 
+## [1.7.0](https://github.com/zenithfoundry/slm-gate/compare/v1.6.0...v1.7.0) (2026-12-08)
+
+
+### Features
+
+* **data:** update event statistics and fidelity metrics for December 2026 ([5463d2b](https://github.com/zenithfoundry/slm-gate/commit/5463d2ba33385d6dd09168e2cc794dd53c051f63))
+
+
+### Bug Fixes
+
+* **cache:** prevent replay of local-model failure notes in cache ([3151d3a](https://github.com/zenithfoundry/slm-gate/commit/3151d3a21d010abdc8d1c9c5c9b57a0d89e86dbe))
+* **deps:** bump @hono/node-server from 2.1.1 to 2.1.11 ([ba0b218](https://github.com/zenithfoundry/slm-gate/commit/ba0b218700eeb867ddc349efe3f5861ef6f0a40f))
+* **deps:** bump @hono/node-server from 2.1.1 to 2.1.11 ([097daa7](https://github.com/zenithfoundry/slm-gate/commit/097daa7184e172b30ad910f02293a40da339a6d7))
+* **deps:** bump actions/create-github-app-token from 3.3.0 to 3.4.0 ([0d71d15](https://github.com/zenithfoundry/slm-gate/commit/0d71d153ddb913f5920af3e2c3f900a2452fa4f9))
+* **deps:** bump body-parser from 2.3.0 to 2.4.0 ([bb7fd0a](https://github.com/zenithfoundry/slm-gate/commit/bb7fd0a96c49be5ceee6f95db145e5bd1e5d3dee))
+* **deps:** bump cross-spawn from 7.0.6 to 7.1.2 ([5e955a7](https://github.com/zenithfoundry/slm-gate/commit/5e955a7846bed696c6c1792502fbcbdcbbfcdd17))
+* **deps:** bump fast-uri from 3.1.8 to 3.1.9 ([cbd0a1d](https://github.com/zenithfoundry/slm-gate/commit/cbd0a1daa6d67fa95f396d961c3095012654a7d0))
+* **deps:** bump github/codeql-action/analyze from 4.38.2 to 4.39.5 ([3a39618](https://github.com/zenithfoundry/slm-gate/commit/3a39618f7e3bbc7651660a3b61e6101da5e3bd5e))
+* **deps:** bump github/codeql-action/init from 4.38.2 to 4.39.5 ([ffda2fe](https://github.com/zenithfoundry/slm-gate/commit/ffda2fed7668615776928f10fabcfa34e4f04006))
+* **deps:** bump github/codeql-action/upload-sarif from 4.39.1 to 4.39.5 ([8d78cbc](https://github.com/zenithfoundry/slm-gate/commit/8d78cbc8ffa79ed6107a45da90a335f10226e2cf))
+* **deps:** bump hono from 4.13.13 to 4.13.22 ([22a4a1a](https://github.com/zenithfoundry/slm-gate/commit/22a4a1a6936061cfcc3622ce2c49ad1e3f7c89a6))
+* **deps:** bump pnpm/action-setup from 6.1.0 to 6.1.1 ([de72095](https://github.com/zenithfoundry/slm-gate/commit/de720955c9849d69b23fd516e277644446485f92))
+* **deps:** bump qs from 6.16.0 to 6.17.1 ([e93e577](https://github.com/zenithfoundry/slm-gate/commit/e93e577a65f57388a89368c6d3adde2ab6b0164e))
+* **deps:** bump qs from 6.16.0 to 6.17.1 ([42384d9](https://github.com/zenithfoundry/slm-gate/commit/42384d9a3c8bcfbf5fef6e2ca7562db49599c30f))
+* **deps:** bump tar from 7.5.22 to 7.5.24 ([54d5dc9](https://github.com/zenithfoundry/slm-gate/commit/54d5dc963b4d7937cfe0f94b0b907ef556ddafaa))
+* **deps:** bump the minor-and-patch group across 1 directory with 6 updates ([66cd591](https://github.com/zenithfoundry/slm-gate/commit/66cd591a9494038bf2252921d14d77925e99484e))
+* **deps:** bump the minor-and-patch group across 1 directory with 6 updates ([458c3ca](https://github.com/zenithfoundry/slm-gate/commit/458c3ca7934d6c4daa5302ef43551dc19296d22a))
+* **mcp-gate:** never cache local-model failure notes ([3682942](https://github.com/zenithfoundry/slm-gate/commit/36829429628c05f2ba794fe22dea17234d4921b3))
+* **tests:** ensure stderr mock is cleared correctly after each test ([aab4331](https://github.com/zenithfoundry/slm-gate/commit/aab4331f5c21f74932d8ed8c0b45a7a90193431f))
+
 ## [1.6.0](https://github.com/zenithfoundry/slm-gate/compare/v1.5.1...v1.6.0) (2026-12-03)
 
 
