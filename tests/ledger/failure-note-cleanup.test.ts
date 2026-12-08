@@ -51,7 +51,7 @@ beforeAll(() => {
   stderr.mockClear();
 });
 
-afterEach(() => stderr.mockClear());
+afterEach(() => { stderr.mockClear(); });
 
 describe('opening the ledger', () => {
   it('removes cached rows that carry a failure note, with their dependencies, and keeps the rest', () => {
