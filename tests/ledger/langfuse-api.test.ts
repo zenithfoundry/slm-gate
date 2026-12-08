@@ -22,7 +22,7 @@ beforeEach(() => {
   LangfuseSink.__resetForTests();
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => { jest.restoreAllMocks(); });
 
 describe('readJson', () => {
   it('returns the answer when it has the expected shape, unknown fields kept', async () => {
