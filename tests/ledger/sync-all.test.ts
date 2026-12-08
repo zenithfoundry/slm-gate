@@ -33,7 +33,7 @@ describe('syncLedgerToLangfuse --all', () => {
     event('sync_all_3');
   });
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => { jest.restoreAllMocks(); });
 
   it('takes every event even when --limit and --after would narrow the run', async () => {
     const narrowed = await syncLedgerToLangfuse({ dryRun: true, limit: 1, after: 1 });
