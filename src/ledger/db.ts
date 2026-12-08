@@ -11,6 +11,34 @@ import { log } from '../log.js';
 
 let db: Database.Database | null = null;
 
+/**
+ * The exact headers of the per-call failure notes the conditioning pipeline appends (failureNotes in
+ * src/mcp-gate/pipeline.ts). Earlier builds cached a note together with the result, so one local-model
+ * outage was replayed on every later hit as "the local model could not be reached".
+ */
+const FAILURE_NOTE_HEADERS = ['\n\n# Note\n[resolver_', '\n\n# Note\n[distill_'];
+
+/**
+ * Self-heal: deletes conditioning-cache rows (with their condition_deps) and semantic-cache rows that carry a
+ * failure note. Runs once per process, when the ledger is opened; a clean ledger has nothing to match.
+ */
+function removeCachedFailureNotes(database: Database.Database): void {
+  // The semantic cache creates its table lazily (src/cache/index.ts), so it may not exist yet.
+  const hasSemcache = database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'semcache'").get() !== undefined;
+  let cacheRows = 0;
+  let semcacheRows = 0;
+  database.transaction(() => {
+    for (const header of FAILURE_NOTE_HEADERS) {
+      // instr, not LIKE: `_` in the header is a LIKE wildcard.
+      database.prepare('DELETE FROM condition_deps WHERE key IN (SELECT key FROM cache WHERE instr(value, ?) > 0)').run(header);
+      cacheRows += database.prepare('DELETE FROM cache WHERE instr(value, ?) > 0').run(header).changes;
+      // setSemanticCache stores the response JSON-encoded, so the header's newlines are escaped there.
+      if (hasSemcache) semcacheRows += database.prepare('DELETE FROM semcache WHERE instr(response, ?) > 0').run(JSON.stringify(header).slice(1, -1)).changes;
+    }
+  })();
+  if (cacheRows + semcacheRows > 0) log.info('ledger', 'removed cached results that carried a failure note', { cache: cacheRows, semcache: semcacheRows });
+}
+
 export function getDb(): Database.Database {
   if (!db) {
     // CONFIG.LEDGER_PATH always resolves (a blank env value is treated as unset and takes the
@@ -232,6 +260,8 @@ export function getDb(): Database.Database {
     db.prepare(`DELETE FROM elision_cache WHERE created_at < ?`).run(cutoff);
     db.prepare(`DELETE FROM cache WHERE ts < ?`).run(cutoff);
     db.prepare(`DELETE FROM llm_distilled WHERE created_at < ?`).run(cutoff);
+
+    removeCachedFailureNotes(db);
   }
   return db;
 }

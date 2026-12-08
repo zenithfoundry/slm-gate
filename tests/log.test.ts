@@ -11,7 +11,7 @@ beforeEach(() => {
   lines = [];
   jest.spyOn(console, 'error').mockImplementation((line: unknown) => { lines.push(String(line)); });
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => { jest.restoreAllMocks(); });
 
 describe('log', () => {
   it('writes one line with the level, the bracketed scope and the message', () => {
