@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 
-const mockRun = jest.fn();
+// Returns a RunResult like better-sqlite3: getDb() reads `.changes` from its startup cleanup.
+const mockRun = jest.fn(() => ({ changes: 0, lastInsertRowid: 0 }));
 const mockGet = jest.fn();
 const mockAll = jest.fn();
 const mockPrepare = jest.fn(() => ({
