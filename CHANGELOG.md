@@ -10,6 +10,10 @@
 
 * **models:** the model gate's minute check no longer warms slm-gate's models. It loads them once at start; after that, a missing model loads on slm-gate's next call, and the minute check only unloads models that are neither slm-gate's nor listed in `SLM_PIN_COEXIST`.
 
+### Fixed
+
+* **mcp-gate:** a local-model failure note (`# Note` with `[resolver_*]` or `[distill_*]`) is returned only to the call where the failure happened and is no longer stored in the conditioning or semantic cache. Before, one brief Ollama outage was replayed on every later cache hit as "the local model could not be reached". Opening the ledger now deletes cached rows that an earlier build stored with such a note.
+
 ## [1.6.0](https://github.com/zenithfoundry/slm-gate/compare/v1.5.1...v1.6.0) (2026-12-03)
 
 

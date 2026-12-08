@@ -141,6 +141,18 @@ const SLM_ERROR_NOTES: Record<NonNullable<SlmErrorKind>, string> = {
 };
 
 /**
+ * The `# Note` sections that report this call's local-model failures, or ''. They describe one call only, so
+ * they are appended to the returned text and never to the cached text (see step 6 of conditionPrompt).
+ * The ledger's startup cleanup (src/ledger/db.ts) matches the header written here.
+ */
+function failureNotes(kinds: { distill: SlmErrorKind; resolver: SlmErrorKind }): string {
+  let notes = '';
+  if (kinds.distill) notes += `\n\n# Note\n[distill_${kinds.distill}] ${SLM_ERROR_NOTES[kinds.distill]}`;
+  if (kinds.resolver) notes += `\n\n# Note\n[resolver_${kinds.resolver}] ${SLM_ERROR_NOTES[kinds.resolver]}`;
+  return notes;
+}
+
+/**
  * Classifies an SLM failure so the cause is actionable.
  *
  * @param err The thrown error
@@ -359,17 +371,13 @@ export async function conditionPrompt(params: { text: string; task: string; root
   // Report the ACTUAL failure. Both stages previously reported "timed out" for every error
   // class, so a model that simply could not produce valid JSON was indistinguishable from a
   // genuine timeout — the difference between raising SLM_TIMEOUT_MS and changing the model.
-  if (distillErrorKind) {
-    conditioned += `\n\n# Note\n[distill_${distillErrorKind}] ${SLM_ERROR_NOTES[distillErrorKind]}`;
-  }
-  if (resolverErrorKind) {
-    conditioned += `\n\n# Note\n[resolver_${resolverErrorKind}] ${SLM_ERROR_NOTES[resolverErrorKind]}`;
-  }
+  // Kept apart from `conditioned`: the notes are returned to this call but never cached (step 6).
+  const notes = failureNotes({ distill: distillErrorKind, resolver: resolverErrorKind });
 
   // 5. Ledger
   emitConditionEvent({
     text,
-    conditioned,
+    conditioned: conditioned + notes,
     args,
     startTime,
     errorKinds: { distill: distillErrorKind, resolver: resolverErrorKind },
@@ -392,6 +400,12 @@ export async function conditionPrompt(params: { text: string; task: string; root
   // re-ran the full distil + resolve pipeline from scratch. Distillation is the expensive,
   // valuable half and its result is correct on its own, so a resolver failure alone no
   // longer blocks caching.
+  //
+  // What is cached is `conditioned` WITHOUT the failure notes. A note describes this call
+  // only ("the local model could not be reached"); cached, it was replayed on every later
+  // hit, so one brief Ollama outage told agents for days that Ollama was down while it ran
+  // fine. The notes are therefore appended on the return path below, after caching, like
+  // the existing-code section. Do not move them back into `conditioned` before this step.
   if (!distillErrorKind) {
     cacheSet(cacheKey, conditioned);
     // The repository state this result relied on (decision files, the symbol index); a change makes the next call a miss.
@@ -405,6 +419,7 @@ export async function conditionPrompt(params: { text: string; task: string; root
     }
   }
 
-  // Appended after caching on purpose: the section follows the index, not the cache.
-  return conditioned + existingCodeFor({ rootUri, task });
+  // Appended after caching on purpose: the notes describe this call only, and the existing-code
+  // section follows the index, not the cache.
+  return conditioned + notes + existingCodeFor({ rootUri, task });
 }
