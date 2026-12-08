@@ -24,7 +24,7 @@ beforeEach(() => {
   (closeDb as jest.Mock).mockImplementation(() => { steps.push('closeDb'); });
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => { jest.restoreAllMocks(); });
 
 describe('createShutdown', () => {
   it('stops accepting first, waits for a request that finishes in time, then drains, closes the ledger and exits 0', async () => {
