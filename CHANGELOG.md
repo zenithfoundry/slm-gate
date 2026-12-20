@@ -14,6 +14,14 @@
 
 * **mcp-gate:** a local-model failure note (`# Note` with `[resolver_*]` or `[distill_*]`) is returned only to the call where the failure happened and is no longer stored in the conditioning or semantic cache. Before, one brief Ollama outage was replayed on every later cache hit as "the local model could not be reached". Opening the ledger now deletes cached rows that an earlier build stored with such a note.
 
+## [1.7.2](https://github.com/zenithfoundry/slm-gate/compare/v1.7.1...v1.7.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **dashboard:** report failed publishes, add a daily launchd installer, pin checkout to Node 26 ([8987fe4](https://github.com/zenithfoundry/slm-gate/commit/8987fe44ed84f9e19e3a498f716c116de6130528))
+* **dashboard:** report failed publishes, add a daily launchd installer, pin checkout to Node 26 ([3d5004c](https://github.com/zenithfoundry/slm-gate/commit/3d5004c1f4952b7f6587ca73fe30d0c7a51e287e))
+
 ## [1.7.1](https://github.com/zenithfoundry/slm-gate/compare/v1.7.0...v1.7.1) (2026-12-20)
 
 
