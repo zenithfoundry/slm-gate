@@ -32,6 +32,7 @@ Also: [Architecture](../ARCHITECTURE.md), [house rules for coding agents](../AGE
 2. [Hardware](reference/hardware.md): which local models fit your RAM, how Ollama uses memory, and the Ollama settings that keep both models loaded.
 3. [How it works](reference/how-it-works.md): the path a tool call and a model request take through the two gates, and how the gates start.
 4. [Analytics](reference/analytics.md): the ledger in detail, Langfuse, publishing the dashboard, and reading the numbers.
+5. [What the MCP gate passes through](reference/mcp-pass-through.md): every MCP message between your coding tool and a toolbox, and what the gate does with each.
 
 Tool pages: [Antigravity](../configs/antigravity/README.md), [Claude Code](../configs/claude-code/README.md), [Claude Desktop](../configs/claude-desktop/README.md), [Cline, Continue and OpenCode](../configs/cline-continue-opencode/README.md), [Cursor](../configs/cursor/README.md), [generic stdio](../configs/generic-stdio/README.md), [generic HTTP](../configs/generic-http/README.md). Also [preserved patterns](../configs/preserve/README.md): text the gate must never shrink.
 
