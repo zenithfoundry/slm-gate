@@ -46,9 +46,14 @@ export function getDb(): Database.Database {
     // MCP hosts spawn this process with a working directory that may not exist.
     const ledgerPath = CONFIG.LEDGER_PATH;
     const dir = path.dirname(ledgerPath);
+    // The ledger holds raw tool output (elision originals, cached text, conversation summaries), so a new
+    // folder and file are the owner's alone. SQLite gives -wal and -shm the main file's mode. Flag 'a' creates
+    // the file only when it is missing: an existing ledger keeps its mode (doctor reports a loose one).
     if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     }
+    // ':memory:' is SQLite's name for a ledger with no file (the tests use it): there is nothing to create.
+    if (ledgerPath !== ':memory:') fs.writeFileSync(ledgerPath, '', { flag: 'a', mode: 0o600 });
     db = new Database(ledgerPath);
     db.pragma('journal_mode = WAL');
     db.exec(`
@@ -281,12 +286,68 @@ export function __resetDbForTests(): void {
 /**
  * Log the resolved ledger database path and event count to stderr.
  * Call at startup from each layer entry point so divergent paths are immediately obvious.
+ * A ledger that cannot be opened (damaged, read-only, locked) is a warning, never a throw.
  *
  * @param layer - Identifier for the calling layer (e.g. 'mcp-gate', 'llm-gate', 'sync')
  */
 export function logLedgerInfo(layer: string): void {
-  const database = getDb();
-  const count = (database.prepare('SELECT count(*) as c FROM events').get() as { c: number })?.c ?? 0;
   const resolved = path.resolve(CONFIG.LEDGER_PATH);
-  log.info(layer, `Using database: ${resolved} (${count} events)`);
+  try {
+    const database = getDb();
+    const count = (database.prepare('SELECT count(*) as c FROM events').get() as { c: number })?.c ?? 0;
+    log.info(layer, `Using database: ${resolved} (${count} events)`);
+  } catch (err) {
+    // Never fatal: a gate serves without its ledger, and each row it then cannot write is dropped with a warning.
+    log.warn(layer, `Cannot open the ledger at ${resolved}; nothing is recorded while it cannot be used. Run \`slm-gate doctor\` for the fix`, { error: err });
+  }
+}
+
+/**
+ * Why the ledger file cannot be used, or null when it can or does not exist yet (the gate creates it).
+ * For `slm-gate doctor`: opens the file read-only and reads its schema, so it never creates, migrates or
+ * changes the ledger, which getDb() would.
+ *
+ * @param ledgerPath - The ledger file to check.
+ * @returns The error that stopped the check, or null.
+ */
+export function ledgerFileProblem(ledgerPath: string): string | null {
+  if (!fs.existsSync(ledgerPath)) return null;
+  let database: Database.Database | null = null;
+  try {
+    fs.accessSync(ledgerPath, fs.constants.R_OK | fs.constants.W_OK);
+    database = new Database(ledgerPath, { readonly: true, fileMustExist: true });
+    database.prepare('SELECT count(*) FROM sqlite_master').get();
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  } finally {
+    database?.close();
+  }
+}
+
+/**
+ * The ledger's files and folder that other user accounts can read or change, with the command that makes them
+ * the owner's alone, or null when there are none. The ledger holds raw tool output, so it gets the rule slm-gate's
+ * settings file has (settingsFileProblem in src/llm-gate/upstream-key.ts). For `slm-gate doctor`: it only reads
+ * modes and never changes one, so the owner decides.
+ *
+ * @param ledgerPath - The ledger file to check; its -wal, -shm and folder are checked too.
+ * @returns What is open and the chmod that closes it, or null.
+ */
+export function ledgerPermissionProblem(ledgerPath: string): { problem: string; fix: string } | null {
+  if (process.platform === 'win32') return null; // no Unix file modes there (Windows is not supported yet)
+  // 0o077 is every read, write and run permission for the group and for everyone else. A missing path is not open.
+  const othersCanUse = (target: string) => ((fs.statSync(target, { throwIfNoEntry: false })?.mode ?? 0) & 0o077) !== 0;
+  const files = [ledgerPath, `${ledgerPath}-wal`, `${ledgerPath}-shm`].filter(othersCanUse);
+  const folder = path.dirname(ledgerPath);
+  const folders = othersCanUse(folder) ? [folder] : [];
+  if (files.length === 0 && folders.length === 0) return null;
+  const quote = (target: string) => `"${target}"`;
+  return {
+    problem: `${[...files, ...folders].join(', ')} can be read or changed by other user accounts`,
+    fix: [
+      ...(files.length > 0 ? [`chmod 600 ${files.map(quote).join(' ')}`] : []),
+      ...folders.map(target => `chmod 700 ${quote(target)}`),
+    ].join(' && '),
+  };
 }

@@ -60,6 +60,15 @@ function keepRepoIndexFresh(root: string): void {
   setInterval(refresh, REPO_INDEX_REFRESH_MS).unref();
 }
 
+/**
+ * The one warning for a ledger read or write the call went on without. A ledger that is locked past the busy
+ * wait, read-only or damaged must never cost the coding tool its result. Logs the error's message only, never
+ * tool text.
+ */
+function ledgerSkipped(what: string, err: unknown): void {
+  log.warn('pipeline', `${what} (ledger unavailable; the tool result is still returned)`, { error: err });
+}
+
 /** Resolves pseudo-path dependencies (`index:<root>`, `memory:<key>`) from the ledger; real paths fall through to a stat. */
 const depValue = (depPath: string): number | null | undefined => {
   if (depPath.startsWith('index:')) return repoIndexRevision(depPath.slice('index:'.length));
@@ -74,7 +83,13 @@ const MCP_SESSION_STARTED_AT = new Date().toISOString();
 /** The usable conversation memory for this workspace, rendered, or nothing (conversation memory). */
 function conversationFor(rootUri?: string): { text: string | null; decided: string[]; row: ReturnType<typeof matchMemory>['row']; match: ReturnType<typeof matchMemory>['match'] } {
   if (!CONFIG.CONVERSATION_MEMORY || !rootUri) return { text: null, decided: [], row: null, match: 'none' };
-  const found = matchMemory({ root: rootPathOf(rootUri), startedAfter: MCP_SESSION_STARTED_AT });
+  let found: ReturnType<typeof matchMemory>;
+  try {
+    found = matchMemory({ root: rootPathOf(rootUri), startedAfter: MCP_SESSION_STARTED_AT });
+  } catch (err) {
+    ledgerSkipped('conversation memory not read', err);
+    found = { row: null, match: 'none' };
+  }
   const parsed = found.row ? parseSummary(found.row.summary) : null;
   if (!found.row || !parsed) return { text: null, decided: [], row: null, match: 'none' };
   return { text: renderSummary(parsed), decided: parsed.decided, row: found.row, match: found.match };
@@ -203,30 +218,34 @@ function emitConditionEvent(params: {
   if (errorKinds?.resolver) meta.resolver_error = errorKinds.resolver;
   if (resolver) meta.resolver = resolver;
 
-  writeEvent({
-    ts: new Date().toISOString(),
-    layer: 'mcp',
-    // randomUUID, not Date.now()+short random: the old id could collide within the same
-    // millisecond, and INSERT OR REPLACE on the request_id PK then silently dropped a row.
-    request_id: `cond_${crypto.randomUUID()}`,
-    session_id: args?.sessionId ? String(args.sessionId) : (args?.session_id ? String(args.session_id) : undefined),
-    skill: args?.skillName ? String(args.skillName) : undefined,
-    route: 'condition',
-    is_local_call: 1,
-    slm_model: CONFIG.SLM_GATE_MODEL,
-    api_model: args?.model ? String(args.model) : undefined,
-    agent: args?.agent ? String(args.agent) : undefined,
-    in_tok: Math.round(text.length / CHARS_PER_TOKEN),
-    out_tok: Math.round(conditioned.length / CHARS_PER_TOKEN),
-    api_in_tok: 0,
-    api_out_tok: 0,
-    cost_usd: 0,
-    // A cache hit does no SLM work; charging it the wall-clock time would inflate latency stats.
-    slm_latency_s: cacheHit ? 0 : (Date.now() - startTime) / 1000,
-    api_latency_s: 0,
-    slm_gate: 'on',
-    meta: Object.keys(meta).length > 0 ? JSON.stringify(meta) : undefined,
-  });
+  try {
+    writeEvent({
+      ts: new Date().toISOString(),
+      layer: 'mcp',
+      // randomUUID, not Date.now()+short random: the old id could collide within the same
+      // millisecond, and INSERT OR REPLACE on the request_id PK then silently dropped a row.
+      request_id: `cond_${crypto.randomUUID()}`,
+      session_id: args?.sessionId ? String(args.sessionId) : (args?.session_id ? String(args.session_id) : undefined),
+      skill: args?.skillName ? String(args.skillName) : undefined,
+      route: 'condition',
+      is_local_call: 1,
+      slm_model: CONFIG.SLM_GATE_MODEL,
+      api_model: args?.model ? String(args.model) : undefined,
+      agent: args?.agent ? String(args.agent) : undefined,
+      in_tok: Math.round(text.length / CHARS_PER_TOKEN),
+      out_tok: Math.round(conditioned.length / CHARS_PER_TOKEN),
+      api_in_tok: 0,
+      api_out_tok: 0,
+      cost_usd: 0,
+      // A cache hit does no SLM work; charging it the wall-clock time would inflate latency stats.
+      slm_latency_s: cacheHit ? 0 : (Date.now() - startTime) / 1000,
+      api_latency_s: 0,
+      slm_gate: 'on',
+      meta: Object.keys(meta).length > 0 ? JSON.stringify(meta) : undefined,
+    });
+  } catch (err) {
+    ledgerSkipped('ledger row dropped', err);
+  }
 }
 
 /**
@@ -266,7 +285,12 @@ export async function conditionPrompt(params: { text: string; task: string; root
   // unchanged; rows without dependencies are served as before. The index is kept fresh on a timer, off the
   // request path, so this compare sees a code edit within REPO_INDEX_REFRESH_MS rather than at once.
   if (CONFIG.REPO_INDEX && rootUri) keepRepoIndexFresh(rootPathOf(rootUri));
-  const cached = cacheDepsFresh(cacheKey, { statMtime: depValue }) ? cacheGet(cacheKey) : null;
+  let cached: string | null = null;
+  try {
+    cached = cacheDepsFresh(cacheKey, { statMtime: depValue }) ? cacheGet(cacheKey) : null;
+  } catch (err) {
+    ledgerSkipped('conditioning cache not read', err);
+  }
   if (cached) {
     // A cache hit is the BEST outcome — full compression at zero SLM compute — yet it used
     // to return before any writeEvent, making it invisible to every metric and biasing all
@@ -278,7 +302,12 @@ export async function conditionPrompt(params: { text: string; task: string; root
   // A semantic hit returns before the resolver runs and cannot carry a memory dependency, so it is skipped
   // whenever a usable conversation memory exists.
   if (CONFIG.SEMCACHE && !conversation.row) {
-    const semCached = await checkSemanticCache(text, rootUri ? rootPathOf(rootUri) : undefined);
+    let semCached: unknown = null;
+    try {
+      semCached = await checkSemanticCache(text, rootUri ? rootPathOf(rootUri) : undefined);
+    } catch (err) {
+      ledgerSkipped('semantic cache not read', err);
+    }
     if (semCached && typeof semCached === 'string') {
       emitConditionEvent({ text, conditioned: semCached, args, startTime, cacheHit: 'semantic', fidelity: { mode: 'cache_hit' } });
       return semCached + existingCodeFor({ rootUri, task });
@@ -407,15 +436,19 @@ export async function conditionPrompt(params: { text: string; task: string; root
   // fine. The notes are therefore appended on the return path below, after caching, like
   // the existing-code section. Do not move them back into `conditioned` before this step.
   if (!distillErrorKind) {
-    cacheSet(cacheKey, conditioned);
-    // The repository state this result relied on (decision files, the symbol index); a change makes the next call a miss.
-    writeCacheDeps(cacheKey, [
-      ...(resolveOut.dependencies ?? []),
-      // The conversation memory this result read: a newer fold recomputes it (depValue resolves `memory:`).
-      ...(conversation.row ? [{ path: `memory:${conversation.row.key}`, mtime: new Date(conversation.row.folded_at).getTime(), expiresAt: null }] : []),
-    ]);
-    if (CONFIG.SEMCACHE) {
-      await setSemanticCache({ text, response: conditioned, rootPath: rootUri ? rootPathOf(rootUri) : undefined });
+    try {
+      cacheSet(cacheKey, conditioned);
+      // The repository state this result relied on (decision files, the symbol index); a change makes the next call a miss.
+      writeCacheDeps(cacheKey, [
+        ...(resolveOut.dependencies ?? []),
+        // The conversation memory this result read: a newer fold recomputes it (depValue resolves `memory:`).
+        ...(conversation.row ? [{ path: `memory:${conversation.row.key}`, mtime: new Date(conversation.row.folded_at).getTime(), expiresAt: null }] : []),
+      ]);
+      if (CONFIG.SEMCACHE) {
+        await setSemanticCache({ text, response: conditioned, rootPath: rootUri ? rootPathOf(rootUri) : undefined });
+      }
+    } catch (err) {
+      ledgerSkipped('conditioning cache not written', err);
     }
   }
 
