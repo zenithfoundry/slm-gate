@@ -33,7 +33,10 @@ checks it.
 `slm-gate` makes these promises. A way to break one is a vulnerability:
 
 - **Only programs on this computer can reach the gate.** The model gate, and the MCP server in HTTP
-  mode, accept connections from this machine only, and refuse web pages from other sites. See
+  mode, accept connections from this machine only, and refuse web pages from other sites. The MCP server in
+  HTTP mode also needs `LLM_GATE_CLIENT_TOKEN` as `Authorization: Bearer <token>` on every request (compared in
+  constant time), so another program or user account on this computer cannot take it over, and it refuses to
+  start without the token. See
   [Only Programs on This Computer](ARCHITECTURE.md#only-programs-on-this-computer).
 - **Your login goes only where your tool would have sent it.** The model gate passes your coding tool's
   own subscription login or API key to that tool's provider unchanged, and never adds a key of its own to a
@@ -71,6 +74,22 @@ checks it.
   **What this cannot protect against:** anything that can read slm-gate's settings file, such as any program
   running under your own account, can read the keys straight from it, as with any key stored in a file. Keep
   that file readable by you alone: `chmod 600 ~/.slm-gate/.env`.
+- **A tool result cannot make the gate read your files.** To answer an open question in a toolbox result, the
+  local model may name a file to read. Only a project manifest, lockfile or build config inside the workspace is
+  read: never a dotfile such as `.env`, a name that looks like it holds a secret, or a file reached through a link
+  out of the workspace.
+- **`CLOUD_API_KEY` goes only over https, or to this computer.** It is sent to `CLOUD_BASE_URL` (the resolver's
+  optional cloud tier) and, with `SLM_PROVIDER=openai`, to `OLLAMA_HOST`. With a key set, a plain `http://`
+  address on another computer stops both gates at start-up, naming the setting and the file and line that set
+  it; at send time the key is never attached to such an address. See
+  [Settings](docs/reference/settings.md).
+- **The ledger stays where you put it.** `LEDGER_PATH` must be a full path (or `:memory:`). A relative one is
+  refused and nothing is created for it, so a ledger full of tool output never lands inside the project your
+  coding tool has open. Rows the gate deletes are overwritten in the ledger file (SQLite `secure_delete`), not
+  left in a free page; an older copy can stay in the `-wal` file beside it until SQLite reuses that file.
+- **Langfuse gets nothing unless you set it up.** With the Langfuse keys blank, nothing is queued for it. When
+  it is set up, the fidelity guard's record of a shortened tool result reaches it with counts in place of the
+  sentences it found lost and the model errors it met; their text stays in the local ledger.
 - **The published dashboard holds numbers only.** `pnpm run dashboard:export` writes counts, token sums,
   minutes and dates, never prompts, tool names or skill names.
 

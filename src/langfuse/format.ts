@@ -88,6 +88,28 @@ export interface LangfuseQueuePayload {
  */
 export const SLM_GATE_SOURCE_TAG = 'source:slm-gate';
 
+/**
+ * An event's meta as Langfuse gets it. On a condition row, `fidelity.lost` quotes text from the tool output
+ * (requirement sentences, `protected_block: <its first 60 characters>`, tracked paths and URLs) and `fidelity.errors`
+ * holds local-model error messages, which can quote what the model wrote. Langfuse gets how many there were,
+ * `lost_count` and `error_count`, never the text; the ledger row keeps both lists, and nothing reads them from
+ * Langfuse (the dashboard reads fidelity's numbers from the ledger). Pure.
+ */
+function langfuseMeta(meta: Record<string, unknown>): Record<string, unknown> {
+  const fidelity = meta.fidelity;
+  if (typeof fidelity !== 'object' || fidelity === null || Array.isArray(fidelity)) return meta;
+  const { lost, errors, ...rest } = fidelity as Record<string, unknown>;
+  const count = (list: unknown) => Array.isArray(list) ? list.length : 0;
+  return {
+    ...meta,
+    fidelity: {
+      ...rest,
+      ...(lost !== undefined ? { lost_count: count(lost) } : {}),
+      ...(errors !== undefined ? { error_count: count(errors) } : {}),
+    },
+  };
+}
+
 export function formatEventForLangfuse(e: LedgerEvent): LangfuseQueuePayload {
   // Price against the model that actually served (or would have served) this event.
   // Previously every defer_local/condition event was priced at CONFIG.CLOUD_MODEL, so
@@ -134,7 +156,7 @@ export function formatEventForLangfuse(e: LedgerEvent): LangfuseQueuePayload {
   ];
 
   const metadata: Record<string, unknown> = {
-    ...parsedMeta,
+    ...langfuseMeta(parsedMeta),
     route: e.route,
     layer: e.layer,
     is_local_call: Boolean(e.is_local_call),

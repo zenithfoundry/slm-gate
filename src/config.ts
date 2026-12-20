@@ -5,6 +5,7 @@
  * MCP server strips before it starts the shared model gate (src/setup/model-gate.ts).
  */
 import { config } from 'dotenv';
+import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -33,7 +34,9 @@ const OUTPUT_DIR = path.join(HOME_DIR, 'output');
 // Host-supplied process.env still wins, because dotenv never overrides an existing var.
 // debug: false whatever DOTENV_CONFIG_DEBUG says: dotenv's debug lines go to stdout, which in the stdio MCP server is
 // the protocol channel, and this runs before anything can move console.log to stderr.
-const envFile = config({ path: path.join(HOME_DIR, '.env'), debug: false });
+const SETTINGS_FILE = path.join(HOME_DIR, '.env');
+const envFile = config({ path: SETTINGS_FILE, debug: false });
+const DEFAULT_LEDGER_PATH = path.join(OUTPUT_DIR, 'ledger.sqlite');
 
 // Zod pre-processors for env strings
 const parseInteger = (fallback: number) => z.string().optional().transform(v => v ? parseInt(v, 10) : fallback);
@@ -154,12 +157,19 @@ export const envSchema = z.object({
   // A toolbox reached over HTTP may put questions to the person in the editor (MCP elicitation) only when this is on.
   // A toolbox started as a command always may.
   DOWNSTREAM_HTTP_ELICITATION: parseBoolean(false),
+  // The most time one request to the toolbox may run without a sign of life: a tool call, its tool list. The toolbox's
+  // progress starts it again, and a question waiting for the person's answer holds it. Its own setting: a toolbox's
+  // work has nothing to do with how fast the local model is (SLM_TIMEOUT_MS).
+  DOWNSTREAM_TIMEOUT_MS: parseInteger(120000),
+  // The toolbox's prompts (slash commands) and resources (attachments) reach the editor through the gate, unchanged,
+  // only when this is on. Off by default: an editor that also lists the toolbox on its own would show them twice.
+  DOWNSTREAM_PROMPTS_AND_RESOURCES: parseBoolean(false),
   MCP_GATE_TRANSPORT: z.enum(['stdio', 'http']).default('stdio'),
   MCP_GATE_PORT: parseInteger(8788),
 
   // STEP 4
   PROVIDER: z.enum(['gemini', 'claude', 'chatgpt']).optional(),
-  LEDGER_PATH: z.string().default(path.join(OUTPUT_DIR, 'ledger.sqlite')),
+  LEDGER_PATH: z.string().default(DEFAULT_LEDGER_PATH),
   LANGFUSE_PUBLIC_KEY: z.string().optional(),
   LANGFUSE_SECRET_KEY: z.string().optional(),
   LANGFUSE_HOST: z.string().optional(),
@@ -213,6 +223,10 @@ export const envSchema = z.object({
   // How long the model gate may hold one request to distil its new tool results. Past it, a result is
   // sent (and kept, forever) as the original. Warm local-model runs take ~0.5 s per ~600 words.
   DISTILL_BUDGET_MS: parseInteger(3000),
+  // How long the MCP gate may spend conditioning one tool result: shrinking plus the open-decision step, which
+  // can make many local-model calls of up to SLM_TIMEOUT_MS each. Past it the text goes out as it stands (shrunk
+  // if shrinking finished) and the local-model calls still running are stopped. Measured: 95% finish under 19 s.
+  MCP_CONDITION_BUDGET_MS: parseInteger(60000),
   // Skill shrinking fidelity guard. A compressed prose run is kept only when the brain model
   // confirms every code-listed requirement sentence survived: recall >= MIN (1.0 = nothing missing).
   DISTILL_FIDELITY_MIN: parseFloatNumber(1.0),
@@ -237,6 +251,66 @@ export const envSchema = z.object({
 // cwd-relative './output/ledger.sqlite', which ENOENTs when the host's cwd does not exist
 // (Claude Desktop). Dropping empties here fixes that for every variable in one place.
 const envInput = Object.fromEntries(Object.entries(process.env).filter(([, value]) => value !== ''));
+
+/** True when the environment this process was started with gives the setting a value .env does not (dotenv never overrides it). */
+const setInEnvironment = (name: string) => envInput[name] !== undefined && envInput[name] !== envFile.parsed?.[name];
+
+const FROM_ENVIRONMENT = 'the environment slm-gate was started with (for example your editor\'s MCP settings for slm-gate), not its settings file';
+
+/** The last line of the settings file that sets the setting (dotenv keeps the last), or null. */
+function settingsFileLine(name: string): number | null {
+  let text: string;
+  try {
+    text = fs.readFileSync(SETTINGS_FILE, 'utf8');
+  } catch {
+    return null;
+  }
+  const setsIt = new RegExp(`^\\s*(?:export\\s+)?${name.replace(/[^\w]/g, '\\$&')}\\s*[=:]`);
+  const lines = text.split(/\r?\n/);
+  for (let index = lines.length - 1; index >= 0; index--) {
+    if (setsIt.test(lines[index])) return index + 1;
+  }
+  return null;
+}
+
+/**
+ * Where a setting's value comes from, for a problem message that sends the fix to the right place: the line of
+ * slm-gate's settings file that sets it, or the environment slm-gate was started with (a coding tool's MCP "env"
+ * block, or the shell), which wins over that file, so editing the file would change nothing.
+ *
+ * @param name A setting slm-gate reads, e.g. 'LEDGER_PATH'
+ * @returns e.g. `/Users/you/.slm-gate/.env line 12`, or the environment, or the built-in default
+ */
+export function settingSource(name: string): string {
+  if (setInEnvironment(name)) return FROM_ENVIRONMENT;
+  if (envFile.parsed?.[name] !== undefined) {
+    const line = settingsFileLine(name);
+    return line === null ? SETTINGS_FILE : `${SETTINGS_FILE} line ${line}`;
+  }
+  return envInput[name] === undefined ? 'slm-gate\'s built-in default' : FROM_ENVIRONMENT;
+}
+
+/** A setting slm-gate refuses: what is wrong (with where it was set) and how to fix it. */
+export interface SettingProblem {
+  message: string;
+  fix: string;
+}
+
+/**
+ * Why LEDGER_PATH cannot be used, or null. A relative path is refused, never resolved: MCP servers run in whatever
+ * folder the coding tool has open, so it would put a ledger full of tool output inside every project opened.
+ * ':memory:' is SQLite's ledger with no file (the tests use it).
+ */
+function ledgerPathProblem(ledgerPath: string): SettingProblem | null {
+  if (ledgerPath === ':memory:' || path.isAbsolute(ledgerPath)) return null;
+  return {
+    message: `LEDGER_PATH is not a full path: ${ledgerPath} (set in ${settingSource('LEDGER_PATH')}). It is refused, because a ` +
+      'relative path is read from whatever project folder your coding tool has open, which would put a ledger full of ' +
+      'tool output inside every project you open. Nothing is recorded until it is fixed.',
+    fix: `Set LEDGER_PATH to a full path, such as the default ${DEFAULT_LEDGER_PATH}, or leave it blank to use that default. ` +
+      'Then restart the model gate and your coding tools.',
+  };
+}
 
 /**
  * Every environment variable slm-gate's configuration reads. The automatically started model gate is
@@ -317,7 +391,9 @@ export const CONFIG = Object.freeze({
   // The settings whose value comes from the environment this process was started with (a coding tool's MCP
   // env block, or the shell) and not from .env, which they override. Problem messages name these, so the fix
   // goes in the file that really sets them: editing .env changes nothing for them.
-  SET_IN_ENVIRONMENT: CONFIG_ENV_KEYS.filter(key => envInput[key] !== undefined && envInput[key] !== envFile.parsed?.[key]),
+  SET_IN_ENVIRONMENT: CONFIG_ENV_KEYS.filter(setInEnvironment),
+  // A relative LEDGER_PATH: refused, never opened (getDb), and reported at start-up and by `slm-gate doctor`.
+  LEDGER_PATH_PROBLEM: ledgerPathProblem(parsedEnv.LEDGER_PATH),
   RESOLVED_PLAN_CLAUDE: claudePlan,
   RESOLVED_PLAN_CHATGPT: chatgptPlan,
   RESOLVED_PLAN_GEMINI: geminiPlan,
