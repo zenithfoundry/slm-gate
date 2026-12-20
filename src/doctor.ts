@@ -16,6 +16,7 @@ import path from 'node:path';
 import { CONFIG } from './config.js';
 import { detectHardware, recommendPreset, recommendNumCtx, getPresetRank, MIN_RAM_GB, modelsForRam, ramPresets } from './hardware.js';
 import { isPackageInstall } from './home-dir.js';
+import { ledgerFileProblem, ledgerPermissionProblem } from './ledger/db.js';
 import { getModelsFootprint } from './models/footprint.js';
 import { getProviderRegistry } from './pricing/providers.js';
 import { checkLocalModels } from './setup/local-models.js';
@@ -256,10 +257,23 @@ async function run() {
     const ledgerDir = path.dirname(CONFIG.LEDGER_PATH);
     try {
       if (!fs.existsSync(ledgerDir)) {
-        fs.mkdirSync(ledgerDir, { recursive: true });
+        // The owner's alone, as getDb() creates it: the ledger holds raw tool output.
+        fs.mkdirSync(ledgerDir, { recursive: true, mode: 0o700 });
       }
       fs.accessSync(ledgerDir, fs.constants.W_OK);
-      report(true, `Ledger path is writable (${CONFIG.LEDGER_PATH})`);
+      const ledgerProblem = ledgerFileProblem(CONFIG.LEDGER_PATH);
+      if (ledgerProblem) {
+        report(false, `Ledger file cannot be opened (${CONFIG.LEDGER_PATH}): ${ledgerProblem}`,
+          `Make it readable and writable by you: chmod u+rw "${CONFIG.LEDGER_PATH}". If it is damaged, move it aside with its -wal and -shm ` +
+          `files (keep them: the old rows are in them) or set LEDGER_PATH to a new file, then run \`${cliCommand('restart')}\` and reopen your coding tools.`);
+      } else {
+        report(true, `Ledger path is writable (${CONFIG.LEDGER_PATH})`);
+      }
+      // The ledger holds raw tool output (elision originals, cached text, conversation summaries).
+      const ledgerPermissions = ledgerPermissionProblem(CONFIG.LEDGER_PATH);
+      report(ledgerPermissions === null, ledgerPermissions
+        ? `Ledger is not private: ${ledgerPermissions.problem}, so they can read the tool output it stores`
+        : 'Ledger can be read only by you', ledgerPermissions?.fix);
     } catch (e) {
       report(false, `Ledger path is not writable (${CONFIG.LEDGER_PATH})`, 'Fix permissions for the output directory.');
     }
