@@ -56,6 +56,12 @@ const HEALTH = {
  * to a few MB; past this the body is refused (413) instead of being buffered without bound.
  */
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
+/**
+ * How long a refused upload may keep sending before the connection is cut. The 413 goes out once the client has
+ * finished sending: answering mid-upload makes the server reset the connection with unread data, and the client
+ * then sees a broken pipe instead of the 413.
+ */
+const REFUSED_UPLOAD_GRACE_MS = 10_000;
 
 function generateId(): string {
   return 'req_' + Math.random().toString(36).substring(2, 15);
@@ -330,18 +336,21 @@ export function requestListener(req: http.IncomingMessage, res: http.ServerRespo
     if (refused) return;
     received += chunk.length;
     if (received > MAX_BODY_BYTES) {
+      // From here every chunk is dropped as it arrives; the 413 is sent on 'end' (see REFUSED_UPLOAD_GRACE_MS).
       refused = true;
       chunks.length = 0;
-      res.writeHead(413, { 'content-type': 'application/json', connection: 'close' });
-      // The rest of the upload is dropped once the answer has reached the client.
-      res.once('finish', () => req.destroy());
-      res.end(JSON.stringify({ error: { type: 'slm_gate_body_too_large', message: `slm-gate reads request bodies up to ${MAX_BODY_BYTES} bytes` } }));
+      const cutOff = setTimeout(() => req.destroy(), REFUSED_UPLOAD_GRACE_MS);
+      req.once('close', () => clearTimeout(cutOff));
       return;
     }
     chunks.push(chunk);
   });
   req.on('end', () => {
-    if (refused) return;
+    if (refused) {
+      res.writeHead(413, { 'content-type': 'application/json', connection: 'close' });
+      res.end(JSON.stringify({ error: { type: 'slm_gate_body_too_large', message: `slm-gate reads request bodies up to ${MAX_BODY_BYTES} bytes` } }));
+      return;
+    }
     handleRequest({ req, res, reqId, body: Buffer.concat(chunks) }).catch(err => {
       // Only a ledger or programming error reaches here; the response may already be complete.
       log.error('llm-gate', 'request failed', { id: reqId, error: err });
