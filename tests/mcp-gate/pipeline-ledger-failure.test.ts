@@ -31,7 +31,7 @@ jest.unstable_mockModule('../../src/mcp-gate/ground.js', () => ({ scan: async ()
 const checkSemanticCache = jest.fn(async (_text: string, _rootPath?: string): Promise<string | null> => null);
 const setSemanticCache = jest.fn(async (_params: { text: string; response: unknown; rootPath?: string }) => undefined);
 jest.unstable_mockModule('../../src/cache/index.js', () => ({ checkSemanticCache, setSemanticCache }));
-jest.unstable_mockModule('../../src/models/slm.js', () => ({ SLM: class {} }));
+jest.unstable_mockModule('../../src/models/slm.js', () => ({ SLM: class { withSignal() { return this; } } }));
 // The conditioned text differs from the tool's text, so the tests can tell which one came back.
 const distilled = (text: string) => `[short] ${text.split('\n')[0]}`;
 const distillToolResultWithStats = jest.fn(async (params: { text: string }) => ({ text: distilled(params.text), fidelity: null }));

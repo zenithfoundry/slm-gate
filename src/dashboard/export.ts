@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CONFIG } from '../config.js';
 import { isEntryPoint } from '../utils/entry-point.js';
+import { usableLedgerPath } from '../ledger/db.js';
 import { computeDashboardData, loadDashboardData } from './data.js';
 import { otherGateLedger, otherLedgerMessage } from './gate-ledger.js';
 
@@ -29,7 +30,8 @@ async function main(): Promise<void> {
 
   // No ledger yet (a fresh install, or right after `ledger:reset`) means no events, so publish zeros.
   // Said on stderr so a wrong LEDGER_PATH is visible, even from scripts that discard stdout.
-  const ledgerExists = fs.existsSync(CONFIG.LEDGER_PATH);
+  // A relative LEDGER_PATH is refused here, never published as zeros from a file this folder happens to lack.
+  const ledgerExists = fs.existsSync(usableLedgerPath());
   if (!ledgerExists) console.warn(`No ledger at ${CONFIG.LEDGER_PATH}; exporting zeros.`);
   const data = ledgerExists ? loadDashboardData() : computeDashboardData([]);
   fs.mkdirSync(outDir, { recursive: true });

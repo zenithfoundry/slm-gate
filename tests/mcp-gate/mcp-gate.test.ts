@@ -7,7 +7,7 @@ jest.unstable_mockModule('../../src/config.js', () => ({
   CONFIG: {
     DOWNSTREAM_MCP: { command: 'echo' },
     MCP_GATE_TRANSPORT: 'stdio',
-    SLM_TIMEOUT_MS: 90_000,
+    DOWNSTREAM_TIMEOUT_MS: 90_000,
   }
 }));
 
@@ -73,9 +73,9 @@ describe('mcp-gate server (proxy mode)', () => {
     const handler = (server as any)._requestHandlers.get(CallToolRequestSchema.shape.method.value);
     if (!handler) throw new Error("Handler not registered");
 
-    const result = await handler(req as any, {} as any);
+    const result = await handler(req as any, { signal: new AbortController().signal } as any);
 
-    // Every downstream call has the gate's own time limit (SLM_TIMEOUT_MS), as a signal: the SDK default of 60 s failed
+    // Every downstream call has the gate's own time limit (DOWNSTREAM_TIMEOUT_MS), as a signal: the SDK default of 60 s failed
     // any toolbox tool that runs longer, and only when called through the gate. The SDK's own timer is set past it
     // (tests/mcp-gate/elicitation-pass-through.test.ts checks the limit end to end).
     expect(mockRequest).toHaveBeenCalledWith({
@@ -106,7 +106,7 @@ describe('mcp-gate server (proxy mode)', () => {
     });
     const result = await callToolHandler(server)(
       { method: 'tools/call', params: { name: 'get_skill', arguments: { task: 't' } } } as any,
-      {} as any
+      { signal: new AbortController().signal } as any
     );
     expect(result.content[0].text).toContain('`mcp__slm-gate__get_skill`');
     expect(result.content[0].text).not.toContain('mcp__tech-lead-stack__');
@@ -116,7 +116,7 @@ describe('mcp-gate server (proxy mode)', () => {
     const image = { type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' };
     const call = async (server: any) => callToolHandler(server)(
       { method: 'tools/call', params: { name: 'get_skill', arguments: { task: 't' } } } as any,
-      {} as any
+      { signal: new AbortController().signal } as any
     );
 
     it('conditions every text block once, together, and keeps the picture', async () => {

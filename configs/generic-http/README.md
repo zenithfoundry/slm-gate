@@ -8,16 +8,24 @@ For clients that connect to an MCP server by web address (streamable HTTP; not t
 
 Only programs on this computer can connect. Other computers on your network, web pages from other sites, and clients inside a Docker container or virtual machine are refused, because this server's tools can read and change your files. Use `localhost` or `127.0.0.1` in the address, as below.
 
+Every request must also carry slm-gate's client token, so no other program or user account on this computer can take the server over:
+
+1. Open `~/.slm-gate/.env`. If `LLM_GATE_CLIENT_TOKEN=` has no value, put one there: `openssl rand -hex 32` prints one. The server refuses to start without it.
+2. Put the token's value (the text after `LLM_GATE_CLIENT_TOKEN=`) in your client's entry, as the header `Authorization: Bearer <token>`. Without it, every request gets `401`.
+
 **File Location:** Depends on your MCP client's configuration schema.
 
 ```json
 {
   "mcpServers": {
     "slm-gate": {
-      "url": "http://localhost:8788/mcp"
+      "url": "http://localhost:8788/mcp",
+      "headers": { "Authorization": "Bearer <the value of LLM_GATE_CLIENT_TOKEN>" }
     }
   }
 }
 ```
+
+The token is a password: keep this file readable by you only, and do not commit it.
 
 Some clients name the field `serverUrl` (Antigravity), or also need `"type": "http"` next to `url` (Gemini CLI): follow your client's MCP documentation. `8788` is `MCP_GATE_PORT`. Check with `slm-gate doctor`.

@@ -18,7 +18,7 @@ import { metricsCountsResponse, readJson, traceListTotal } from '../langfuse/api
 import { log } from '../log.js';
 import { isEntryPoint } from '../utils/entry-point.js';
 import { LANGFUSE_REQUEST_SPACING_MS, LANGFUSE_REQUEST_TIMEOUT_MS, waitWithBackoff } from '../utils/backoff.js';
-import { formatEventForLangfuse, SLM_GATE_SOURCE_TAG, type LedgerEvent } from './index.js';
+import { formatEventForLangfuse, SLM_GATE_SOURCE_TAG, usableLedgerPath, type LedgerEvent } from './index.js';
 import { RETIRED_SCORE_NAMES } from './sync-config.js';
 
 const MAX_RETRIES = 3;
@@ -87,7 +87,7 @@ export function scoreDeltas(params: { expected: Map<string, number>; actual: Map
 }
 
 function readLedgerEvents(window: VerifyWindow): LedgerEvent[] {
-  const db = new Database(CONFIG.LEDGER_PATH, { readonly: true, fileMustExist: true });
+  const db = new Database(usableLedgerPath(), { readonly: true, fileMustExist: true });
   try {
     return db.prepare('SELECT * FROM events WHERE ts >= ? AND ts < ? ORDER BY ts').all(window.from, window.to) as LedgerEvent[];
   } finally {

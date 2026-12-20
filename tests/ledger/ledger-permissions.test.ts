@@ -3,6 +3,7 @@
  * user accounts must not read it. getDb creates a new ledger's folder 0700 and its file 0600 (SQLite gives the -wal
  * and -shm files the main file's mode), and leaves the mode of a folder or file that already exists as it is.
  * ledgerPermissionProblem names, for `slm-gate doctor`, a ledger other accounts can read, with the chmod that fixes it.
+ * Deleted rows (the retention sweep, ledger:reset of a table) are overwritten, not left readable in free pages.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import fs from 'node:fs';
@@ -66,6 +67,14 @@ describe('getDb file permissions', () => {
     } finally {
       process.chdir(cwd);
     }
+  });
+});
+
+describe('getDb deleted rows', () => {
+  it('opens every ledger with secure_delete on, so a pruned row is overwritten rather than left in a free page', () => {
+    CONFIG.LEDGER_PATH = path.join(dir, `secure-delete-${++n}.sqlite`);
+
+    expect(getDb().pragma('secure_delete', { simple: true })).toBe(1);
   });
 });
 

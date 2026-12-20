@@ -4,20 +4,16 @@
  */
 import type http from 'node:http';
 import { requestListener, server } from './server.js';
+import { exitIfCloudKeyUnsafe } from '../cloud-key.js';
 import { listenOnThisComputer } from '../utils/local-only.js';
 import { CONFIG } from '../config.js';
 import { installLangfuseFlushLifecycle } from '../ledger/flush-lifecycle.js';
-import { getDb, logLedgerInfo } from '../ledger/index.js';
+import { logLedgerInfo, useGateBusyTimeout } from '../ledger/index.js';
 import { log } from '../log.js';
 import { installShutdown } from '../shutdown.js';
 import { isEntryPoint } from '../utils/entry-point.js';
 import { warmUpLocalModel } from './distill.js';
 import { startPinningModels } from '../models/pin.js';
-
-// Ledger writes are synchronous. With better-sqlite3's default 5 s busy wait, another process
-// holding the ledger's write lock would freeze every stream through the gate. Wait briefly instead;
-// a row that still cannot be written is logged and dropped (see recordRequest in server.ts).
-const LEDGER_BUSY_TIMEOUT_MS = 100;
 
 /**
  * Entry point for the `llm-gate` layer.
@@ -27,13 +23,16 @@ const LEDGER_BUSY_TIMEOUT_MS = 100;
  */
 
 if (isEntryPoint(import.meta.url)) {
+  exitIfCloudKeyUnsafe('llm-gate');
   const sinks = ['sqlite'];
   if (CONFIG.LANGFUSE_PUBLIC_KEY && CONFIG.LANGFUSE_SECRET_KEY && CONFIG.LANGFUSE_HOST) {
     sinks.push('langfuse');
   }
 
   logLedgerInfo('llm-gate');
-  getDb().pragma(`busy_timeout = ${LEDGER_BUSY_TIMEOUT_MS}`);
+  // Ledger writes are synchronous: another process holding the write lock must not freeze every stream through
+  // the gate. Wait briefly; a row that still cannot be written is retried in the background (writeEvent).
+  useGateBusyTimeout();
   if (CONFIG.LLM_GATE_DISTILL) warmUpLocalModel();
   // Keep room for both models: a model loaded by anything else evicts one of ours. Loads the pair now; every
   // minute after, it only unloads strangers (never SLM_PIN_COEXIST models) while one of ours is missing, which

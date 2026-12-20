@@ -14,6 +14,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CONFIG } from './config.js';
+import { cloudKeyProblem } from './cloud-key.js';
 import { detectHardware, recommendPreset, recommendNumCtx, getPresetRank, MIN_RAM_GB, modelsForRam, ramPresets } from './hardware.js';
 import { isPackageInstall } from './home-dir.js';
 import { ledgerFileProblem, ledgerPermissionProblem } from './ledger/db.js';
@@ -54,7 +55,8 @@ const MODEL_GATE_QUIET_DAYS = 7;
  * @returns The event's timestamp, null when there is none, or the error that stopped the read.
  */
 function lastModelGateEventTs(): { ts: string | null; error?: string } {
-  if (!fs.existsSync(CONFIG.LEDGER_PATH)) return { ts: null };
+  // A refused LEDGER_PATH is reported in step 8; a file it names relative to this folder is not the gates' ledger.
+  if (CONFIG.LEDGER_PATH_PROBLEM || !fs.existsSync(CONFIG.LEDGER_PATH)) return { ts: null };
   let db: Database.Database | null = null;
   try {
     db = new Database(CONFIG.LEDGER_PATH, { readonly: true });
@@ -77,7 +79,7 @@ function lastModelGateEventTs(): { ts: string | null; error?: string } {
  */
 function dashboardEnvironments(): { environments: string[]; error?: string } {
   const environments = new Set([CONFIG.LANGFUSE_ENVIRONMENT]);
-  if (!fs.existsSync(CONFIG.LEDGER_PATH)) return { environments: [...environments] };
+  if (CONFIG.LEDGER_PATH_PROBLEM || !fs.existsSync(CONFIG.LEDGER_PATH)) return { environments: [...environments] };
   let db: Database.Database | null = null;
   try {
     db = new Database(CONFIG.LEDGER_PATH, { readonly: true });
@@ -213,8 +215,11 @@ async function run() {
     report(true, `SLM_PROVIDER is openai; assuming SLM endpoint is reachable.`);
   }
 
-  // No cloud key is checked: the model gate forwards each coding tool's own login. CLOUD_* is read only by
-  // the benchmark, the optional resolver cloud tier and an OpenAI-compatible SLM_PROVIDER.
+  // The cloud key is not tested against its host: the model gate forwards each coding tool's own login, and
+  // CLOUD_* is read only by the benchmark, the optional resolver cloud tier and an OpenAI-compatible
+  // SLM_PROVIDER. Only where it would be sent is checked, the same check that stops both gates from starting.
+  const cloudKey = cloudKeyProblem();
+  if (cloudKey) report(false, cloudKey.message, cloudKey.fix);
 
   // 6 & 7. Downstream MCP Configuration & TLS Adapter rules
   // Ensures that if the user explicitly enabled the TLS adapter, the downstream MCP target is physically present on disk.
@@ -247,12 +252,12 @@ async function run() {
   }
 
   // 8. SQLite Ledger path & permissions
-  // MCP hosts (Claude Desktop among them) spawn the gate with a working directory that may not
-  // exist. A cwd-relative LEDGER_PATH therefore passes here — doctor runs from the repo — and
-  // ENOENTs inside the host, so only an absolute path is accepted.
-  if (!path.isAbsolute(CONFIG.LEDGER_PATH)) {
-    report(false, `Ledger path is a full path (${CONFIG.LEDGER_PATH})`,
-      `Set LEDGER_PATH to a full path on this machine, e.g. ${path.join(CONFIG.OUTPUT_DIR, 'ledger.sqlite')} — or leave it blank to use that default.`);
+  // MCP hosts spawn the gate in the project folder the coding tool has open (or one that may not exist), so a
+  // relative LEDGER_PATH is refused everywhere (src/config.ts); doctor says why, where it was set and the fix.
+  if (CONFIG.LEDGER_PATH_PROBLEM) {
+    report(false, CONFIG.LEDGER_PATH_PROBLEM.message, CONFIG.LEDGER_PATH_PROBLEM.fix);
+  } else if (CONFIG.LEDGER_PATH === ':memory:') {
+    report(true, 'Ledger is kept in memory (LEDGER_PATH=:memory:): each gate records only until it stops');
   } else {
     const ledgerDir = path.dirname(CONFIG.LEDGER_PATH);
     try {
@@ -322,6 +327,8 @@ async function run() {
   if (CONFIG.MCP_GATE_TRANSPORT === 'http') {
     const mcpPortFree = await checkPortFree(CONFIG.MCP_GATE_PORT);
     report(mcpPortFree, `MCP_GATE_PORT (${CONFIG.MCP_GATE_PORT}) is free`, `Kill the process using port ${CONFIG.MCP_GATE_PORT}`);
+    report(Boolean(CONFIG.LLM_GATE_CLIENT_TOKEN), 'LLM_GATE_CLIENT_TOKEN is set, so the MCP server in HTTP mode can start',
+      `Add LLM_GATE_CLIENT_TOKEN to ${path.join(CONFIG.HOME_DIR, '.env')} (\`openssl rand -hex 32\` makes one), and have your coding tool send it as the header "Authorization: Bearer <token>".`);
   }
 
   // 9b. MCP servers whose coding tool went away. Current builds stop themselves; ones started by an

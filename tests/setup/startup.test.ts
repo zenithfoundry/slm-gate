@@ -12,7 +12,10 @@ fs.writeFileSync(path.join(settingsHome, '.env'), 'SLM_GATE_MODEL=qwen3.5:2b\n')
 const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), 'slm-gate-startup-empty-'));
 afterAll(() => [settingsHome, emptyHome].forEach(dir => fs.rmSync(dir, { recursive: true, force: true })));
 
-const config = { LLM_GATE_AUTOSTART: true, MODEL_GATE_PORT: 8787, ROOT_DIR: '/slm-gate', HOME_DIR: settingsHome };
+const config = {
+  LLM_GATE_AUTOSTART: true, MODEL_GATE_PORT: 8787, ROOT_DIR: '/slm-gate', HOME_DIR: settingsHome,
+  LEDGER_PATH_PROBLEM: null as Problem | null,
+};
 const probeGate = jest.fn(async (): Promise<Probe> => ({ kind: 'nothing' }));
 const isStoppedByUser = jest.fn(() => false);
 const launchModelGate = jest.fn(() => ({ launched: true }));
@@ -39,6 +42,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   config.LLM_GATE_AUTOSTART = true;
   config.HOME_DIR = settingsHome;
+  config.LEDGER_PATH_PROBLEM = null;
   probeGate.mockResolvedValue({ kind: 'nothing' });
   launchModelGate.mockReturnValue({ launched: true });
   isStoppedByUser.mockReturnValue(false);
@@ -112,6 +116,14 @@ describe('runStartupChecks (when a coding tool starts the MCP server)', () => {
     const notices = await runStartupChecks();
     expect(launchModelGate).toHaveBeenCalledTimes(1);
     expect(notices.map(notice => notice.key)).toEqual(['settings-missing']);
+  });
+
+  it('reports a relative LEDGER_PATH to the AI and the user, even with LLM_GATE_AUTOSTART off', async () => {
+    config.LLM_GATE_AUTOSTART = false;
+    config.LEDGER_PATH_PROBLEM = { message: 'LEDGER_PATH is not a full path: output/ledger.sqlite (set in /home/you/.slm-gate/.env line 3).', fix: 'Set LEDGER_PATH to a full path.' };
+    const notices = await runStartupChecks();
+    expect(notices).toEqual([{ key: 'ledger-path', ...config.LEDGER_PATH_PROBLEM }]);
+    expect(notifyUser).toHaveBeenCalledWith(expect.objectContaining({ key: 'ledger-path', message: expect.stringContaining('.env line 3') }));
   });
 
   it('reports a missing local model with the exact command to fetch it', async () => {

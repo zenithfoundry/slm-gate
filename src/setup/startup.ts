@@ -100,6 +100,12 @@ async function checkGateAtStartup(): Promise<{ notices: Notice[]; gateModels?: M
   return { notices: settings };
 }
 
+/** A relative LEDGER_PATH (src/config.ts): the gate serves tools without its ledger, so the person must hear of it. */
+function ledgerPathNotices(): Notice[] {
+  const problem = CONFIG.LEDGER_PATH_PROBLEM;
+  return problem ? [{ key: 'ledger-path', message: problem.message, fix: problem.fix }] : [];
+}
+
 function modelNotices(problems: SetupProblem[]): Notice[] {
   return problems.map(problem => ({ key: `models:${problem.fix}`, ...problem }));
 }
@@ -123,7 +129,8 @@ export async function runStartupChecks(): Promise<Notice[]> {
     // start-up is repeated by the AI until the session ends, long after the truth has changed.
     .then(result => modelNotices(result.problems).filter(notice => !notice.transient))
     .catch(() => [] as Notice[]);
-  const notices = (await Promise.all([Promise.race([gate.then(result => result.notices), cap]), Promise.race([models, cap])])).flat();
+  const checked = (await Promise.all([Promise.race([gate.then(result => result.notices), cap]), Promise.race([models, cap])])).flat();
+  const notices = [...ledgerPathNotices(), ...checked];
   notices.forEach(report);
   return notices;
 }

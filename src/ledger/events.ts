@@ -1,9 +1,11 @@
 /**
  * One event row per request through either gate, and the maths read off those rows: routing outcome,
  * provider attribution (resolveProvider) and the token and window savings that every report and the
- * Langfuse mirror must agree on. writeEvent enriches once and queues the Langfuse copy.
+ * Langfuse mirror must agree on. writeEvent enriches once and writes the row with its Langfuse copy; a row another
+ * process's write lock keeps out is retried in the background, never thrown at the caller.
  */
 import { CONFIG } from '../config.js';
+import { log } from '../log.js';
 import {
   getProviderRegistry,
   minutesFreed,
@@ -255,7 +257,96 @@ export function writeEvent(e: LedgerEvent) {
     environment: e.environment ?? CONFIG.LANGFUSE_ENVIRONMENT,
   };
 
-  const statement = getDb().prepare(`
+  // Behind rows a lock kept out, so rows land in the order they were made; the retry writes them all.
+  if (retry.rows.length > 0) {
+    retry.rows.push(event);
+    return;
+  }
+  try {
+    insertEvents([event]);
+  } catch (err) {
+    // Another process holds the write lock past the gates' short busy wait: retry in the background rather than
+    // freeze the gate or lose the row. Any other error still reaches the caller, which drops the row with a warning.
+    if (!isLockError(err)) throw err;
+    retry.rows.push(event);
+    retry.since = Date.now();
+    retry.waitMs = RETRY_FIRST_WAIT_MS;
+    scheduleRetry();
+  }
+}
+
+/** The first wait before rows a lock kept out are tried again; each later wait doubles, up to RETRY_MAX_WAIT_MS. */
+const RETRY_FIRST_WAIT_MS = 100;
+const RETRY_MAX_WAIT_MS = 5_000;
+/**
+ * How long, from the first row the lock kept out, the queue is retried before its rows are dropped: about a dozen
+ * tries (after 0.1, 0.3, 0.7, 1.5, 3.1, 6.3 s, then every 5 s). No ordinary write holds the lock nearly this long.
+ */
+const RETRY_WINDOW_MS = 30_000;
+
+/** Rows another process's write lock kept out, oldest first, each with the timestamp of its own call. In memory only. */
+const retry: { rows: LedgerEvent[]; since: number; waitMs: number; timer: NodeJS.Timeout | null } = {
+  rows: [], since: 0, waitMs: RETRY_FIRST_WAIT_MS, timer: null,
+};
+
+/** SQLITE_BUSY or SQLITE_LOCKED (any extended code): another connection held the lock past the busy wait. */
+function isLockError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'string' && /^SQLITE_(BUSY|LOCKED)/.test(err.code);
+}
+
+function scheduleRetry(): void {
+  retry.timer = setTimeout(retryQueuedEvents, retry.waitMs);
+  // A retry never keeps a process alive on its own; the shutdown makes the last attempt (flushQueuedEvents).
+  retry.timer.unref();
+}
+
+/** Drops every queued row with one warning; rows written after it go straight to the ledger again. */
+function dropQueuedEvents(params: { reason: string; error?: unknown }): void {
+  const count = retry.rows.length;
+  retry.rows = [];
+  if (retry.timer) clearTimeout(retry.timer);
+  retry.timer = null;
+  log.warn('ledger', `${count} ledger row${count === 1 ? '' : 's'} dropped: ${params.reason}. Later rows are written as usual.`,
+    params.error === undefined ? undefined : { error: params.error });
+}
+
+function retryQueuedEvents(): void {
+  retry.timer = null;
+  try {
+    insertEvents(retry.rows);
+    retry.rows = [];
+    return;
+  } catch (err) {
+    if (!isLockError(err)) return dropQueuedEvents({ reason: 'the ledger could not be written', error: err });
+  }
+  const left = retry.since + RETRY_WINDOW_MS - Date.now();
+  if (left <= 0) return dropQueuedEvents({ reason: `another process kept the ledger locked for over ${RETRY_WINDOW_MS / 1000} s` });
+  retry.waitMs = Math.min(retry.waitMs * 2, RETRY_MAX_WAIT_MS, left);
+  scheduleRetry();
+}
+
+/**
+ * The shutdown's last try for rows a lock kept out (src/shutdown.ts): writes them now, waiting at most the busy wait
+ * (GATE_BUSY_TIMEOUT_MS in a gate), or drops them with one warning. Nothing is retried after it.
+ */
+export function flushQueuedEvents(): void {
+  if (retry.rows.length === 0) return;
+  if (retry.timer) clearTimeout(retry.timer);
+  retry.timer = null;
+  try {
+    insertEvents(retry.rows);
+    retry.rows = [];
+  } catch (err) {
+    dropQueuedEvents(isLockError(err)
+      ? { reason: 'the ledger was still locked by another process when slm-gate stopped' }
+      : { reason: 'the ledger could not be written when slm-gate stopped', error: err });
+  }
+}
+
+/** Writes rows and their Langfuse copies in one transaction: every one of them, or (on any error) none. */
+function insertEvents(events: LedgerEvent[]): void {
+  const database = getDb();
+  const statement = database.prepare(`
     INSERT OR REPLACE INTO events (
       ts, layer, request_id, session_id, skill, route, is_local_call, slm_model, api_model,
       in_tok, out_tok, api_in_tok, api_out_tok, cost_usd, slm_latency_s, api_latency_s,
@@ -267,34 +358,38 @@ export function writeEvent(e: LedgerEvent) {
     )
   `);
 
-  // better-sqlite3 strictly requires all named parameters to exist on the object,
-  // so we must coalesce any undefined optional properties to null.
-  statement.run({
-    ts: event.ts,
-    layer: event.layer,
-    request_id: event.request_id,
-    session_id: event.session_id ?? null,
-    skill: event.skill ?? null,
-    route: event.route,
-    is_local_call: event.is_local_call,
-    slm_model: event.slm_model ?? null,
-    api_model: event.api_model ?? null,
-    in_tok: event.in_tok,
-    out_tok: event.out_tok,
-    api_in_tok: event.api_in_tok,
-    api_out_tok: event.api_out_tok,
-    cost_usd: event.cost_usd,
-    slm_latency_s: event.slm_latency_s,
-    api_latency_s: event.api_latency_s,
-    verifier_flags: event.verifier_flags ?? null,
-    quality_score: event.quality_score ?? null,
-    slm_gate: event.slm_gate,
-    meta: event.meta ?? null,
-    provider: event.provider,
-    agent: event.agent ?? null,
-    environment: event.environment ?? null
-  });
+  database.transaction(() => {
+    for (const event of events) {
+      // better-sqlite3 strictly requires all named parameters to exist on the object,
+      // so we must coalesce any undefined optional properties to null.
+      statement.run({
+        ts: event.ts,
+        layer: event.layer,
+        request_id: event.request_id,
+        session_id: event.session_id ?? null,
+        skill: event.skill ?? null,
+        route: event.route,
+        is_local_call: event.is_local_call,
+        slm_model: event.slm_model ?? null,
+        api_model: event.api_model ?? null,
+        in_tok: event.in_tok,
+        out_tok: event.out_tok,
+        api_in_tok: event.api_in_tok,
+        api_out_tok: event.api_out_tok,
+        cost_usd: event.cost_usd,
+        slm_latency_s: event.slm_latency_s,
+        api_latency_s: event.api_latency_s,
+        verifier_flags: event.verifier_flags ?? null,
+        quality_score: event.quality_score ?? null,
+        slm_gate: event.slm_gate,
+        meta: event.meta ?? null,
+        provider: event.provider,
+        agent: event.agent ?? null,
+        environment: event.environment ?? null
+      });
 
-  // Mirror to Langfuse if enabled
-  LangfuseSink.mirrorEvent(event);
+      // Mirror to Langfuse if enabled
+      LangfuseSink.mirrorEvent(event);
+    }
+  })();
 }

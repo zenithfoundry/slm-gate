@@ -21,7 +21,8 @@ describe('the default distillation engine', () => {
     const output = lines.join('\n');
     const body = {
       model: 'claude-sonnet-5',
-      tools: [{ name: 'Grep' }],
+      // With expand_elision the original is kept, so the elision row below records the name the engine was given.
+      tools: [{ name: 'Grep' }, { name: 'mcp__slm-gate__expand_elision' }],
       messages: [
         { role: 'user', content: [{ type: 'text', text: `engine test ${Date.now()}` }] },
         { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_e', name: 'Grep', input: { pattern: 'build' } }] },
@@ -40,5 +41,33 @@ describe('the default distillation engine', () => {
     // The engine was given `<rule>:<real name>`: its rules match the rule, policies can match the name.
     const row = getDb().prepare('SELECT tool_name FROM elision_cache WHERE tool_name = ?').get('grep_search:Grep');
     expect(row).toEqual({ tool_name: 'grep_search:Grep' });
+  });
+});
+
+describe('the originals the default engine keeps for expand_elision', () => {
+  /** A large new search result in a fresh conversation, with the given client tools. */
+  const request = (params: { label: string; tools: string[] }) => ({
+    model: 'claude-sonnet-5',
+    tools: params.tools.map(name => ({ name })),
+    messages: [
+      { role: 'user', content: [{ type: 'text', text: `${params.label} ${Date.now()}` }] },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_k', name: 'Grep', input: { pattern: params.label } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_k', content: Array.from({ length: 200 }, (_, i) => `src/${params.label}/file${i}.ts: a match for the pattern`).join('\n') }] },
+    ],
+  });
+  const elisionRows = () => (getDb().prepare('SELECT COUNT(*) AS n FROM elision_cache').get() as { n: number }).n;
+
+  it('keeps none when the client has no expand_elision tool, since nothing could read it back', async () => {
+    const before = elisionRows();
+    const { body: sent } = await distilRequest({ format: anthropic, body: request({ label: 'no-expand', tools: ['Grep'] }) });
+    expect(sent!.messages[2].content[0].content).toContain('lines elided');
+    expect(elisionRows()).toBe(before);
+  });
+
+  it('keeps one when the client has expand_elision, as before', async () => {
+    const before = elisionRows();
+    const { body: sent } = await distilRequest({ format: anthropic, body: request({ label: 'with-expand', tools: ['Grep', 'mcp__slm-gate__expand_elision'] }) });
+    expect(sent!.messages[2].content[0].content).toContain('call expand_elision with this id');
+    expect(elisionRows()).toBe(before + 1);
   });
 });

@@ -381,13 +381,16 @@ export async function distillToolResult(params: {
   toolName: string | undefined;
   args: any;
   preservePatterns: RegExp[];
+  storeOriginal?: boolean;
 }): Promise<string> {
   return (await distillToolResultWithStats(params)).text;
 }
 
 /**
  * Distils one tool result and says what the fidelity guard saw. `verify` turns on the brain check of every
- * compressed prose run (skills); without it the deterministic checks alone apply, as before.
+ * compressed prose run (skills); without it the deterministic checks alone apply, as before. `storeOriginal`
+ * (default true) keeps the original in the ledger for expand_elision; false when the reader has no such tool,
+ * because nothing could ever read it back and it would only keep raw tool output on disk.
  */
 export async function distillToolResultWithStats(params: {
   slm: (text: string, task?: string) => Promise<string>;
@@ -397,8 +400,9 @@ export async function distillToolResultWithStats(params: {
   args: any;
   preservePatterns: RegExp[];
   verify?: FidelityVerify;
+  storeOriginal?: boolean;
 }): Promise<{ text: string; fidelity: FidelityStats }> {
-  const { slm, text, task, toolName, args, preservePatterns, verify } = params;
+  const { slm, text, task, toolName, args, preservePatterns, verify, storeOriginal = true } = params;
   const minTokens = CONFIG.DISTILL_MIN_TOKENS ?? 500;
   const maxTokens = CONFIG.DISTILL_MAX_TOKENS ?? 2000;
   const originalTokens = estimateTokens(text);
@@ -413,7 +417,9 @@ export async function distillToolResultWithStats(params: {
   // CONFIG.PROMPT_VERSION is the documented lever for exactly this, so it belongs in the key.
   const policyVersion = CONFIG.PROMPT_VERSION;
   const elisionId = computeElisionId({ toolName: toolName || 'unknown', args, originalText: text });
-  const cacheKey = crypto.createHash('sha256').update(text + (task||'') + (toolName||'') + policyVersion).digest('hex');
+  // A result distilled without its original stored gets a key of its own: served to a reader that can expand,
+  // its markers would point at a row that was never written. The usual key is unchanged.
+  const cacheKey = crypto.createHash('sha256').update(text + (task||'') + (toolName||'') + policyVersion + (storeOriginal ? '' : '\0no-original')).digest('hex');
 
   const db = getDb();
   const cached = db.prepare('SELECT value FROM cache WHERE key = ?').get(cacheKey) as { value: string } | undefined;
@@ -423,15 +429,17 @@ export async function distillToolResultWithStats(params: {
 
   // Commit the uncompressed original to the DB for recovery via `expand_elision`
   let ranges: any = { startLine: 0, endLine: text.split('\n').length - 1 };
-  writeElision({
-    id: elisionId,
-    tool_name: toolName || 'unknown',
-    args: JSON.stringify(args || {}),
-    original_text: text,
-    ranges: JSON.stringify(ranges),
-    content_hash: crypto.createHash('sha256').update(text).digest('hex'),
-    size_bytes: Buffer.byteLength(text, 'utf8')
-  });
+  if (storeOriginal) {
+    writeElision({
+      id: elisionId,
+      tool_name: toolName || 'unknown',
+      args: JSON.stringify(args || {}),
+      original_text: text,
+      ranges: JSON.stringify(ranges),
+      content_hash: crypto.createHash('sha256').update(text).digest('hex'),
+      size_bytes: Buffer.byteLength(text, 'utf8')
+    });
+  }
 
   // Default to keeping the whole text
   let processedText = text;

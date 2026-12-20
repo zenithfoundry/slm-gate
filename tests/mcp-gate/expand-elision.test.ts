@@ -31,17 +31,23 @@ jest.unstable_mockModule('../../src/utils/embedding.js', () => ({
   cosineSimilarity: jest.fn(() => 0),
 }));
 
+// What the toolbox answers when expand_elision re-reads a file; each test sets it. Every request is recorded.
+let rerunResult: unknown = { content: [] };
+const toolboxRequests: { method: string }[] = [];
 jest.unstable_mockModule('@modelcontextprotocol/sdk/client/index.js', () => ({
   Client: jest.fn().mockImplementation(() => ({
     connect: jest.fn<() => Promise<void>>().mockResolvedValue(),
-    request: jest.fn(async () => ({ tools: [] })),
+    request: jest.fn(async (request: { method: string }) => {
+      toolboxRequests.push(request);
+      return request.method === 'tools/call' ? rerunResult : { tools: [] };
+    }),
     getInstructions: () => undefined,
     getServerCapabilities: () => ({ tools: {} }),
     setNotificationHandler: () => {},
   }))
 }));
 
-const { writeElision, getDb } = await import('../../src/ledger/index.js');
+const { writeElision, getElision, getDb } = await import('../../src/ledger/index.js');
 const { estimateTokens } = await import('../../src/utils/elision.js');
 const embedding = await import('../../src/utils/embedding.js');
 const { createServer } = await import('../../src/mcp-gate/server.js');
@@ -127,5 +133,51 @@ describe('expand_elision', () => {
   it('never asks for an embedding model on expansion, whatever the adaptive setting', async () => {
     await expand({ startLine: 0, endLine: 5 });
     expect(embedding.embedText).not.toHaveBeenCalled();
+  });
+});
+
+describe('expand_elision of a file read: the file is read again through the toolbox', () => {
+  const stored = ['stored line 0', 'stored line 1', 'stored line 2', 'stored line 3'];
+  /** A stored file read, under its own id, and the expansion of lines 1-2. */
+  const expandFileRead = async (params: { id: string; toolName: string }) => {
+    writeElision({ id: params.id, tool_name: params.toolName, args: '{"path":"notes.md"}', original_text: stored.join('\n'), ranges: '{}', content_hash: 'stored-hash', size_bytes: 60 });
+    const before = getElision(params.id)!;
+    const { server } = await createServer();
+    const handler = (server as any)._requestHandlers.get(CallToolRequestSchema.shape.method.value);
+    const result = await handler({ method: 'tools/call', params: { name: 'expand_elision', arguments: { elisionId: params.id, range: { startLine: 1, endLine: 2 } } } }, {});
+    return { text: result.content[0].text as string, before, after: getElision(params.id)! };
+  };
+
+  it('shows the current text, and keeps the stored original and its age', async () => {
+    rerunResult = { content: [{ type: 'text', text: 'fresh line 0\nfresh line 1\nfresh line 2' }] };
+    const { text, before, after } = await expandFileRead({ id: 'file-read-fresh', toolName: 'read_file' });
+    expect(text).toBe('fresh line 1\nfresh line 2');
+    expect(after.original_text).toBe(stored.join('\n'));
+    expect(after.content_hash).toBe('stored-hash');
+    expect(after.created_at).toBe(before.created_at);
+  });
+
+  it('falls back to the stored original when the re-read fails, and charges the page it returned', async () => {
+    rerunResult = { isError: true, content: [{ type: 'text', text: 'ENOENT: no such file' }] };
+    const { text, after } = await expandFileRead({ id: 'file-read-gone', toolName: 'view_file' });
+    expect(text).toBe('stored line 1\nstored line 2');
+    expect(after.original_text).toBe(stored.join('\n'));
+    const row = getDb().prepare("SELECT out_tok FROM events WHERE route = 'feedback' ORDER BY rowid DESC LIMIT 1").get() as { out_tok: number };
+    expect(row.out_tok).toBe(estimateTokens(text));
+  });
+
+  it('falls back to the stored original when the re-read has no text', async () => {
+    rerunResult = { content: [{ type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' }] };
+    const { text, after } = await expandFileRead({ id: 'file-read-no-text', toolName: 'read_file' });
+    expect(text).toBe('stored line 1\nstored line 2');
+    expect(after.original_text).toBe(stored.join('\n'));
+  });
+
+  it('re-runs only a tool named exactly read_file or view_file', async () => {
+    rerunResult = { content: [{ type: 'text', text: 'should not be read' }] };
+    toolboxRequests.length = 0;
+    const { text } = await expandFileRead({ id: 'file-read-lookalike', toolName: 'read_file_history' });
+    expect(text).toBe('stored line 1\nstored line 2');
+    expect(toolboxRequests.filter(request => request.method === 'tools/call')).toEqual([]);
   });
 });

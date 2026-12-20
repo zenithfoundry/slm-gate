@@ -11,6 +11,7 @@ import { selfConsistency } from '../models/reasoning.js';
 import { getDb, writeEvent } from '../ledger/index.js';
 import { CONFIG } from '../config.js';
 import { log } from '../log.js';
+import { keySafeAt } from '../utils/local-only.js';
 import { withSlmTimeout } from '../models/helpers.js';
 import { CHARS_PER_TOKEN, estimateTokens } from '../utils/elision.js';
 import { DecisionMemory, decisionAnswer, loadDecisionMemory } from './decisions.js';
@@ -39,6 +40,11 @@ const EVIDENCE_CONFIDENCE = 0.95;
 const SELF_CONSISTENCY_CONFIDENCE = 0.75;
 /** One convention guess, or a line the conversation already decided: under the auto-apply bar on purpose. */
 const CONVENTION_CONFIDENCE = 0.6;
+/**
+ * The most open decisions one run resolves. Each costs several sequential local-model calls, so a longer list
+ * the brain returns despite the prompt is cut to its first ones, never rejected (that would lose them all).
+ */
+const MAX_OPEN_DECISIONS = 3;
 
 /** Wall-clock ceiling for the cloud tier's one request. */
 const CLOUD_TIMEOUT_MS = 30_000;
@@ -218,17 +224,24 @@ function cloudRequest(params: { prompt: string; schema: z.ZodSchema<unknown> }):
   replyText: (data: any) => string;
 } {
   const { prompt, schema } = params;
+  // CLOUD_API_KEY goes only over https or to this computer (keySafeAt). The gates refuse to start with any other
+  // CLOUD_BASE_URL (src/cloud-key.ts); this keeps the key off the network for anything else that makes the call.
+  const keyFor = (url: string) => (keySafeAt(url) ? CONFIG.CLOUD_API_KEY : undefined);
   if (CONFIG.CLOUD_API_STYLE === 'anthropic') {
+    const url = CONFIG.CLOUD_BASE_URL || 'https://api.anthropic.com/v1/messages';
+    const key = keyFor(url);
     return {
-      url: CONFIG.CLOUD_BASE_URL || 'https://api.anthropic.com/v1/messages',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': CONFIG.CLOUD_API_KEY || '', 'anthropic-version': '2023-06-01' },
+      url,
+      headers: { 'Content-Type': 'application/json', ...(key ? { 'x-api-key': key } : {}), 'anthropic-version': '2023-06-01' },
       body: { model: CONFIG.CLOUD_MODEL, max_tokens: CLOUD_MAX_TOKENS, messages: [{ role: 'user', content: prompt }] },
       replyText: data => String(data?.content?.[0]?.text ?? ''),
     };
   }
+  const url = CONFIG.CLOUD_BASE_URL || 'https://api.openai.com/v1/chat/completions';
+  const key = keyFor(url);
   return {
-    url: CONFIG.CLOUD_BASE_URL || 'https://api.openai.com/v1/chat/completions',
-    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${CONFIG.CLOUD_API_KEY}` },
+    url,
+    headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
     body: {
       model: CONFIG.CLOUD_MODEL,
       messages: [{ role: 'user', content: prompt }],
@@ -269,10 +282,10 @@ export async function extractAmbiguities(params: {
 Task: ${task}
 Context: ${skillText}
 
-Output a list of decisions that need to be made before work can begin. If none, return an empty array. Limit to AT MOST 3 critical decisions. Be very concise.`;
+Output a list of decisions that need to be made before work can begin. If none, return an empty array. Limit to AT MOST ${MAX_OPEN_DECISIONS} critical decisions. Be very concise.`;
 
   const res = await withSlmTimeout({ promise: slm.generateJSON({ model: CONFIG.SLM_BRAIN_MODEL, prompt: prompt, schema: schema, temperature: 0 }), stage: 'resolver', timeoutMs: CONFIG.SLM_TIMEOUT_MS });
-  return res.decisions;
+  return res.decisions.slice(0, MAX_OPEN_DECISIONS);
 }
 
 /**
@@ -521,8 +534,12 @@ Categories:
   return output;
 }
 
-export async function resolveAmbiguities(params: { slm: SLM; fsRead: FsReadFn } & ResolveInput): Promise<ResolverOutput> {
-  const { slm, fsRead, ...input } = params;
+/**
+ * @param params.signal The caller's deadline (the MCP gate's conditioning budget). Once it has ended the answer is
+ *   no longer wanted, so the paid cloud tier is skipped; the local-model calls end through the caller's `slm`.
+ */
+export async function resolveAmbiguities(params: { slm: SLM; fsRead: FsReadFn; signal?: AbortSignal } & ResolveInput): Promise<ResolverOutput> {
+  const { slm, fsRead, signal, ...input } = params;
   // Decision memory is read once per run; a repo without the folder gets an empty memory.
   const memory = input.repoRoot ? loadDecisionMemory(input.repoRoot) : null;
   const dependencies = memory?.dirDependency ? [memory.dirDependency] : [];
@@ -537,7 +554,7 @@ export async function resolveAmbiguities(params: { slm: SLM; fsRead: FsReadFn } 
 
   // Cloud API Tier
   const unresolved = resolved.filter(r => r.confidence < AUTO_APPLY_CONFIDENCE);
-  if (unresolved.length > 0 && checkCloudBudget()) {
+  if (unresolved.length > 0 && !signal?.aborted && checkCloudBudget()) {
     await batchCloudResolve(unresolved, input.skillText, input.task);
   }
 

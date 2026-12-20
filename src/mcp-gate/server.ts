@@ -21,13 +21,28 @@ import {
   ElicitResultSchema,
   EmptyResultSchema,
   ErrorCode,
+  GetPromptRequestSchema,
+  GetPromptResultSchema,
+  ListPromptsRequestSchema,
+  ListPromptsResultSchema,
+  ListResourcesRequestSchema,
+  ListResourcesResultSchema,
+  ListResourceTemplatesRequestSchema,
+  ListResourceTemplatesResultSchema,
   ListRootsRequestSchema,
   LoggingMessageNotificationSchema,
   McpError,
   ProgressNotificationSchema,
+  PromptListChangedNotificationSchema,
+  ReadResourceRequestSchema,
+  ReadResourceResultSchema,
+  ResourceListChangedNotificationSchema,
+  ResourceUpdatedNotificationSchema,
   RootsListChangedNotificationSchema,
   SetLevelRequestSchema,
+  SubscribeRequestSchema,
   ToolListChangedNotificationSchema,
+  UnsubscribeRequestSchema,
   type ClientCapabilities,
   type JSONRPCMessage,
   type MessageExtraInfo,
@@ -79,7 +94,7 @@ const ASK_MAX_ANSWER_CHARS = 1200;
 const MCP_SESSION_STARTED_AT = new Date().toISOString();
 // Every downstream request: the SDK's default 60 s timeout failed any toolbox tool that runs longer, and only
 // when called through the gate. A tool that reports progress keeps its timer alive.
-const DOWNSTREAM_REQUEST_OPTIONS = { timeout: CONFIG.SLM_TIMEOUT_MS, resetTimeoutOnProgress: true };
+const DOWNSTREAM_REQUEST_OPTIONS = { timeout: CONFIG.DOWNSTREAM_TIMEOUT_MS, resetTimeoutOnProgress: true };
 // How long a toolbox's question for the workspace folders may take, from the moment it asks (the editor may still
 // be finishing its handshake) to the editor's answer. An editor answers at once; past this the toolbox gets none.
 const ROOTS_TIMEOUT_MS = 10_000;
@@ -153,6 +168,8 @@ export async function createServer(options: { notices?: readonly { message: stri
   let downstreamClient: Client | undefined;
   // The toolbox's client, connected again first if the toolbox stopped (set up below, in proxy mode).
   let connectedToolbox: () => Promise<Client> = async () => { throw new Error('No downstream client'); };
+  // Set once shutdown closes the toolbox: it is never started again after that.
+  let toolboxClosed = false;
   // Tools the connected toolbox serves. Learned at connect time and refreshed on every
   // tools/list, so any toolbox works without toolbox-specific configuration.
   let downstreamToolNames: string[] = [];
@@ -248,6 +265,7 @@ export async function createServer(options: { notices?: readonly { message: stri
     // request, and requests that arrive meanwhile wait for that one start. A call it was running fails.
     let restarting: Promise<void> | undefined;
     connectedToolbox = async () => {
+      if (toolboxClosed) throw new McpError(ErrorCode.ConnectionClosed, 'slm-gate is shutting down');
       // The SDK sets client.transport as soon as connect() starts, before the handshake: a start under way comes first.
       if (!restarting && !client.transport) restarting = client.connect(newTransport()).finally(() => { restarting = undefined; });
       if (restarting) await restarting;
@@ -265,8 +283,11 @@ export async function createServer(options: { notices?: readonly { message: stri
     });
   }
 
-  // What the toolbox serves, from its handshake: the gate offers the editor the same tool list changes and logging.
+  // What the toolbox serves, from its handshake: the gate offers the editor the same tool list changes and logging, and
+  // (DOWNSTREAM_PROMPTS_AND_RESOURCES=on) the same prompts and resources, as declared.
   const toolboxServes = downstreamClient?.getServerCapabilities();
+  const passPrompts = CONFIG.DOWNSTREAM_PROMPTS_AND_RESOURCES ? toolboxServes?.prompts : undefined;
+  const passResources = CONFIG.DOWNSTREAM_PROMPTS_AND_RESOURCES ? toolboxServes?.resources : undefined;
   server = new Server(
     {
       name: "small-language-model-gate",
@@ -276,11 +297,30 @@ export async function createServer(options: { notices?: readonly { message: stri
       capabilities: {
         tools: toolboxServes?.tools?.listChanged ? { listChanged: true } : {},
         ...(toolboxServes?.logging ? { logging: {} } : {}),
+        ...(passPrompts ? { prompts: { ...passPrompts } } : {}),
+        ...(passResources ? { resources: { ...passResources } } : {}),
       },
       instructions,
     }
   );
-  server.oninitialized = () => editorInitialized();
+  // The editor's workspace folder, for find_existing only (REPO_INDEX=on): asked with roots/list once the editor's
+  // handshake is done, again when the editor says its folders changed, and again by find_existing while there is none.
+  // Conditioning keeps `rootUri`, so what it does and what its rows record stay as they were.
+  let editorFolder: Promise<string | undefined> = Promise.resolve(undefined);
+  const askEditorFolder = (): Promise<string | undefined> => {
+    if (!server || !downstreamClient || !CONFIG.REPO_INDEX || !server.getClientCapabilities()?.roots) return editorFolder;
+    editorFolder = server.listRoots(undefined, { timeout: ROOTS_TIMEOUT_MS })
+      .then(({ roots }) => roots[0]?.uri)
+      .catch((err: unknown) => {
+        log.info('mcp-gate', 'the editor did not list its workspace folders; find_existing has none yet', { error: err });
+        return undefined;
+      });
+    return editorFolder;
+  };
+  server.oninitialized = () => {
+    editorInitialized();
+    void askEditorFolder();
+  };
   // The toolbox's tool list changed: tell the editor, which then lists the tools again (and the gate learns the names).
   if (downstreamClient && toolboxServes?.tools?.listChanged) {
     const editor = server;
@@ -297,11 +337,44 @@ export async function createServer(options: { notices?: readonly { message: stri
     toolbox.setNotificationHandler(LoggingMessageNotificationSchema, notification =>
       editor.notification(notification).catch(err => log.warn('mcp-gate', 'could not pass on a toolbox log message', { error: err })));
   }
-  // The editor's open folders changed: tell the toolbox, which then asks for them again.
-  if (downstreamClient && toolboxCapabilities.roots?.listChanged) {
-    const client = downstreamClient;
-    server.setNotificationHandler(RootsListChangedNotificationSchema, () =>
-      client.sendRootsListChanged().catch(err => log.warn('mcp-gate', 'could not tell the toolbox the workspace folders changed', { error: err })));
+  // The editor's open folders changed: the gate asks for them again (find_existing), and tells the toolbox, which then
+  // asks for them again.
+  const toolboxHearsFolderChanges = toolboxCapabilities.roots?.listChanged ? downstreamClient : undefined;
+  server.setNotificationHandler(RootsListChangedNotificationSchema, () => {
+    void askEditorFolder();
+    toolboxHearsFolderChanges?.sendRootsListChanged().catch(err => log.warn('mcp-gate', 'could not tell the toolbox the workspace folders changed', { error: err }));
+  });
+  // The toolbox's prompts and resources (DOWNSTREAM_PROMPTS_AND_RESOURCES=on): each request passes to the toolbox and
+  // its answer comes back exactly as sent, never conditioned and never recorded, with the editor's cancellation; the
+  // toolbox's change notices reach the editor. Only what the toolbox declared is offered.
+  if (downstreamClient && (passPrompts || passResources)) {
+    const toolbox = downstreamClient;
+    const editor = server;
+    const passOn = (notification: Parameters<Server['notification']>[0]) =>
+      editor.notification(notification).catch(err => log.warn('mcp-gate', 'could not pass on a toolbox notice', { method: notification.method, error: err }));
+    if (passPrompts) {
+      server.setRequestHandler(ListPromptsRequestSchema, async (request, extra) =>
+        (await connectedToolbox()).request(request, ListPromptsResultSchema, { ...DOWNSTREAM_REQUEST_OPTIONS, signal: extra.signal }));
+      server.setRequestHandler(GetPromptRequestSchema, async (request, extra) =>
+        (await connectedToolbox()).request(request, GetPromptResultSchema, { ...DOWNSTREAM_REQUEST_OPTIONS, signal: extra.signal }));
+      if (passPrompts.listChanged) toolbox.setNotificationHandler(PromptListChangedNotificationSchema, passOn);
+    }
+    if (passResources) {
+      server.setRequestHandler(ListResourcesRequestSchema, async (request, extra) =>
+        (await connectedToolbox()).request(request, ListResourcesResultSchema, { ...DOWNSTREAM_REQUEST_OPTIONS, signal: extra.signal }));
+      server.setRequestHandler(ListResourceTemplatesRequestSchema, async (request, extra) =>
+        (await connectedToolbox()).request(request, ListResourceTemplatesResultSchema, { ...DOWNSTREAM_REQUEST_OPTIONS, signal: extra.signal }));
+      server.setRequestHandler(ReadResourceRequestSchema, async (request, extra) =>
+        (await connectedToolbox()).request(request, ReadResourceResultSchema, { ...DOWNSTREAM_REQUEST_OPTIONS, signal: extra.signal }));
+      if (passResources.subscribe) {
+        server.setRequestHandler(SubscribeRequestSchema, async (request, extra) =>
+          (await connectedToolbox()).request(request, EmptyResultSchema, { ...DOWNSTREAM_REQUEST_OPTIONS, signal: extra.signal }));
+        server.setRequestHandler(UnsubscribeRequestSchema, async (request, extra) =>
+          (await connectedToolbox()).request(request, EmptyResultSchema, { ...DOWNSTREAM_REQUEST_OPTIONS, signal: extra.signal }));
+        toolbox.setNotificationHandler(ResourceUpdatedNotificationSchema, passOn);
+      }
+      if (passResources.listChanged) toolbox.setNotificationHandler(ResourceListChangedNotificationSchema, passOn);
+    }
   }
   // A question answered outside the editor (URL mode) is done: the toolbox tells the editor, through the gate.
   if (downstreamClient && toolboxCapabilities.elicitation?.url) {
@@ -361,10 +434,11 @@ export async function createServer(options: { notices?: readonly { message: stri
         const parsedArgs = FIND_EXISTING_ARGS.safeParse(args ?? {});
         if (!parsedArgs.success) return invalidArguments('find_existing', parsedArgs.error);
         const { query } = parsedArgs.data;
-        if (!rootUri) throw new Error("find_existing needs a workspace root; the editor sent none");
-        const { fileURLToPath } = await import('node:url');
+        // The editor's folder (roots/list, asked again while there is none), else a root from a legacy initialize.
+        const workspace = (await editorFolder) ?? (await askEditorFolder()) ?? rootUri;
+        if (!workspace) throw new Error("find_existing needs a workspace folder; the editor listed none");
         const { findExisting, refreshRepoIndex } = await import('../index/repo-index.js');
-        const root = rootUri.startsWith('file://') ? fileURLToPath(rootUri) : rootUri;
+        const root = workspace.startsWith('file://') ? fileURLToPath(workspace) : workspace;
         refreshRepoIndex(root);
         const hits = findExisting({ root, query, limit: 10 });
         const text = hits.length === 0
@@ -457,7 +531,7 @@ export async function createServer(options: { notices?: readonly { message: stri
         const { elisionId, range } = parsedArgs.data;
 
         // Dynamic imports to prevent circular dependencies at boot
-        const { getElision, writeElision, writeEvent } = await import('../ledger/index.js');
+        const { getElision, writeEvent } = await import('../ledger/index.js');
         const { estimateTokens, formatElisionMarker, pageLines } = await import('../utils/elision.js');
         const crypto = await import('node:crypto');
         const record = getElision(elisionId);
@@ -468,33 +542,23 @@ export async function createServer(options: { notices?: readonly { message: stri
           // that this gate never requires. Removed: the adaptive feedback table keeps its readers and
           // gains no rows from expansions.
 
-          // A file read is re-run through the toolbox so an edited file is expanded from its current text,
-          // not the copy stored at distillation time; the stored copy is used when that fails.
+          // A file read (a tool named exactly read_file or view_file) is re-run through the toolbox, so an edited file
+          // is expanded from its current text, not the copy stored at distillation time. Only a re-run that succeeded
+          // with text replaces it here, and the stored original is never overwritten: earlier markers and ask_elision
+          // still point at it, and an error ("no such file") or an empty result would otherwise erase it for good.
           let textToReturn = record.original_text;
 
-          if (downstreamClient && ['read_file', 'view_file'].some(t => record.tool_name.includes(t))) {
-             try {
-                const result = await (await connectedToolbox()).request({
-                  method: "tools/call",
-                  params: { name: record.tool_name, arguments: JSON.parse(record.args) }
-                }, CallToolResultSchema, DOWNSTREAM_REQUEST_OPTIONS);
-                
-                let newerText = '';
-                if (result.content && Array.isArray(result.content)) {
-                  const textBlock = result.content.find((c: any) => c.type === 'text');
-                  if (textBlock && typeof (textBlock as any).text === 'string') {
-                    newerText = (textBlock as any).text;
-                  }
-                }
-                const newHash = crypto.createHash('sha256').update(newerText).digest('hex');
-                if (newHash !== record.content_hash) {
-                   textToReturn = newerText;
-                   // Update cache with new text
-                   writeElision({ ...record, original_text: newerText, content_hash: newHash, size_bytes: Buffer.byteLength(newerText) });
-                }
-             } catch(e) {
-                // ignore
-             }
+          if (downstreamClient && ['read_file', 'view_file'].includes(record.tool_name)) {
+            try {
+              const result = await (await connectedToolbox()).request({
+                method: "tools/call",
+                params: { name: record.tool_name, arguments: JSON.parse(record.args) }
+              }, CallToolResultSchema, DOWNSTREAM_REQUEST_OPTIONS);
+              const textBlock = result.isError ? undefined : result.content.find(block => block.type === 'text');
+              if (textBlock?.type === 'text') textToReturn = textBlock.text;
+            } catch (err) {
+              log.warn('mcp-gate', 'expand_elision: re-reading the file failed; the stored original is used', { tool: record.tool_name, error: err });
+            }
           }
 
           const lines = textToReturn.split('\n');
@@ -550,8 +614,9 @@ export async function createServer(options: { notices?: readonly { message: stri
       
       // Pass request unchanged downstream, the editor's progress token included. The call's own time limit starts again
       // on the toolbox's progress and does not run out while the toolbox waits for the person to answer one of its
-      // questions (callDeadline); the SDK's timer is set past it.
-      const deadline = callDeadline({ ms: CONFIG.SLM_TIMEOUT_MS, paused: () => questionsWaiting > 0 });
+      // questions (callDeadline); the SDK's timer is set past it. The editor's cancellation reaches the toolbox too: the
+      // SDK sends it on when the request's signal ends.
+      const deadline = callDeadline({ ms: CONFIG.DOWNSTREAM_TIMEOUT_MS, paused: () => questionsWaiting > 0 });
       callsInFlight.add(deadline.stillAlive);
       const editorToken = extra._meta?.progressToken;
       if (editorToken !== undefined) {
@@ -565,12 +630,14 @@ export async function createServer(options: { notices?: readonly { message: stri
         result = await (await connectedToolbox()).request({
           method: "tools/call",
           params: request.params
-        }, CallToolResultSchema, { ...DOWNSTREAM_REQUEST_OPTIONS, timeout: LONGEST_TIMER_MS, signal: deadline.signal });
+        }, CallToolResultSchema, { ...DOWNSTREAM_REQUEST_OPTIONS, timeout: LONGEST_TIMER_MS, signal: AbortSignal.any([deadline.signal, extra.signal]) });
       } finally {
         deadline.stop();
         callsInFlight.delete(deadline.stillAlive);
         if (editorToken !== undefined) progressing.delete(editorToken);
       }
+      // Cancelled by the editor as the result arrived: nobody reads it, so it is neither conditioned nor recorded.
+      if (extra.signal.aborted) return result;
 
       // Only the text is conditioned, and once per call: conditionPrompt also grounds, resolves and records.
       // Everything else — pictures and other blocks, the error flag, structured data — goes back as the
@@ -629,7 +696,15 @@ export async function createServer(options: { notices?: readonly { message: stri
     }));
   }
 
-  return { server };
+  /** Shutdown: closes the toolbox for good, without the "started again on the next request" warning. */
+  const closeToolbox = async () => {
+    toolboxClosed = true;
+    if (!downstreamClient) return;
+    downstreamClient.onclose = undefined;
+    await downstreamClient.close();
+  };
+
+  return { server, closeToolbox };
 }
 
 /**
@@ -679,13 +754,17 @@ function holdUntilInitialize(transport: Transport): { initialize: Promise<unknow
  * @param options.notices Set-up problems from the start-up checks, passed to the AI in the instructions
  * @returns `listening`: the HTTP servers (tests close them), none for stdio. `ready`: settles once the editor's
  *   initialize has been handed to the server; rejects when the server cannot be created (the toolbox did not start).
+ *   `closeToolbox`: for shutdown, closes the toolbox once there is one.
  */
-export async function serve(options: { notices?: readonly { message: string; fix: string }[] } = {}): Promise<{ listening: HttpServer[]; ready: Promise<void> }> {
+export async function serve(options: { notices?: readonly { message: string; fix: string }[] } = {}): Promise<{ listening: HttpServer[]; ready: Promise<void>; closeToolbox: () => Promise<void> }> {
   const sinks = ['sqlite'];
   if (CONFIG.LANGFUSE_PUBLIC_KEY && CONFIG.LANGFUSE_SECRET_KEY && CONFIG.LANGFUSE_HOST) {
     sinks.push('langfuse');
   }
   const sinksStr = `sinks: [${sinks.join(', ')}]`;
+  // The server's toolbox closer, once the server exists (it is created when the editor's initialize arrives).
+  let closeCreated: () => Promise<void> = async () => {};
+  const closeToolbox = () => closeCreated();
 
   const answer = async (transport: Transport, hold: ReturnType<typeof holdUntilInitialize>, beforeHandOver = () => {}) => {
     const params = await hold.initialize;
@@ -693,7 +772,9 @@ export async function serve(options: { notices?: readonly { message: string; fix
     log.info('mcp-gate', 'workspace root received', { rootUri: rootUri || 'none' });
     // What the editor supports, as the SDK reads it; an initialize it refuses gets its error from the server.
     const editorCapabilities = ClientCapabilitiesSchema.safeParse((params as { capabilities?: unknown } | undefined)?.capabilities).data;
-    const { server } = await createServer({ notices: options.notices, rootUri, editorCapabilities });
+    const created = await createServer({ notices: options.notices, rootUri, editorCapabilities });
+    closeCreated = created.closeToolbox;
+    const { server } = created;
     beforeHandOver();
     await hold.handOver(server);
   };
@@ -707,16 +788,23 @@ export async function serve(options: { notices?: readonly { message: string; fix
     const hold = holdUntilInitialize(transport);
     await transport.start();
     await answer(transport, hold, () => { process.stdout.write = originalStdoutWrite; });
-    return { listening: [], ready: Promise.resolve() };
+    return { listening: [], ready: Promise.resolve(), closeToolbox };
   }
 
+  // This server's tools can read and patch files. Being on this computer is not enough: any program or account here
+  // could take the one session first, so every request carries the client token the model gate uses too.
+  const token = CONFIG.LLM_GATE_CLIENT_TOKEN;
+  if (!token) {
+    throw new Error(`MCP_GATE_TRANSPORT=http needs LLM_GATE_CLIENT_TOKEN: without it, any program on this computer could take over slm-gate and call the toolbox's tools. Add LLM_GATE_CLIENT_TOKEN to ${CONFIG.HOME_DIR}/.env (\`openssl rand -hex 32\` makes one), and have your editor send it as the header "Authorization: Bearer <token>". Or use MCP_GATE_TRANSPORT=stdio, where your editor starts slm-gate itself.`);
+  }
+  const { tokenMatches } = await import('../llm-gate/upstream-key.js');
   const { randomUUID } = await import('node:crypto');
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: () => randomUUID()
   });
   const hold = holdUntilInitialize(transport);
   await transport.start();
-  // This server's tools can read and patch files: only programs on this computer may call them.
+  // Only programs on this computer, and only with the token.
   const listening = await listenOnThisComputer({
     handler: (req, res) => {
       if (!isLocalRequest(req.headers)) {
@@ -724,10 +812,16 @@ export async function serve(options: { notices?: readonly { message: string; fix
         res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'slm-gate only accepts requests from programs on this computer' }, id: null }));
         return;
       }
+      const bearer = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization ?? '')?.[1];
+      if (!tokenMatches(bearer, token)) {
+        res.writeHead(401, { 'content-type': 'application/json', 'www-authenticate': 'Bearer' });
+        res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32001, message: 'slm-gate needs its client token: send the header "Authorization: Bearer <LLM_GATE_CLIENT_TOKEN>"' }, id: null }));
+        return;
+      }
       transport.handleRequest(req, res);
     },
     port: CONFIG.MCP_GATE_PORT,
     onListening: () => log.info('mcp-gate', `HTTP Streamable server running on port ${CONFIG.MCP_GATE_PORT}, for programs on this computer only. ${sinksStr}`),
   });
-  return { listening, ready: answer(transport, hold) };
+  return { listening, ready: answer(transport, hold), closeToolbox };
 }
