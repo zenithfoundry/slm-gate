@@ -315,7 +315,7 @@
       "title": "Langfuse and the published copy",
       "items": [
         "New rows reach Langfuse within 15 s; `slm-gate ledger:sync` sends the history by hand",
-        "scripts/dashboard-publish.sh pushes one commit a day that changes only site/data.json",
+        "scripts/dashboard-publish.sh pushes at most one commit a day that changes only site/data.json, and says so when a run fails",
         "Counts, sums, minutes and dates only; nothing about prompts, tools or skills"
       ]
     }

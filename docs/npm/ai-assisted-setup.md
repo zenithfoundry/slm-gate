@@ -117,7 +117,9 @@ One question at a time, with your default:
    profile. The full comparison: https://github.com/zenithfoundry/slm-gate/blob/main/docs/npm/profiles.md
 7. Tell me, in two sentences, that extras exist and I can ask for any of them now or later: a savings dashboard
    (Langfuse), separate settings for work and personal, a local cache for repeated questions, running fully on
-   this computer, and provider keys held by slm-gate for programs of mine that have none (automated clients).
+   this computer, provider keys held by slm-gate for programs of mine that have none (automated clients), and,
+   on macOS, a free daily copy of the savings dashboard on my own GitHub page (it needs a git clone of the
+   repository and my own fork, and runs from the clone, not from the npm install).
    Set up an extra only if I ask for it.
 
 STEP 4: SHOW THE PLAN
@@ -221,11 +223,18 @@ Tell me, in a short list:
 - Every file you changed, and its backup.
 - How to undo each change: copy the backup back; for Claude Code, `claude mcp remove slm-gate`.
 - What I still have to do myself (for example, type a key into a file).
-- If you found an old checkout: its folder is no longer used, and I can put it in the Trash once everything
-  works (dragging it back out undoes that). To bring back its old settings or history first, I follow
-  https://github.com/zenithfoundry/slm-gate/blob/main/docs/source/switch-to-npm.md#optional-bring-back-your-old-settings-and-history
-- That the extras are there whenever I ask: the savings dashboard, separate work and personal settings, the
-  local cache for repeated questions, running fully on this computer, and keys for automated clients.
+- If you found an old checkout: first run `ls ~/Library/LaunchAgents/com.zenithfoundry.slm-gate-dashboard.plist`.
+  - The file does not exist: its folder is no longer used, and I can put it in the Trash once everything
+    works (dragging it back out undoes that).
+  - The file exists: that checkout runs my daily dashboard publish job. Do not tell me to Trash it. Tell me the
+    job runs from that folder, that Trashing it stops the job with no warning, and give me this link for the
+    choices:
+    https://github.com/zenithfoundry/slm-gate/blob/main/docs/source/switch-to-npm.md#6-put-the-old-folder-in-the-trash
+  - To bring back its old settings or history first, I follow
+    https://github.com/zenithfoundry/slm-gate/blob/main/docs/source/switch-to-npm.md#optional-bring-back-your-old-settings-and-history
+- That the extras are there whenever I ask: the savings dashboard (and its free daily copy on my GitHub page, from
+  a git clone on macOS), separate work and personal settings, the local cache for repeated questions, running
+  fully on this computer, and keys for automated clients.
 
 ALLOWED SETTINGS
 They go in ~/.slm-gate/.env (for every tool), or in the env of one tool's slm-gate entry (for that tool's MCP
@@ -272,6 +281,12 @@ ALLOWED COMMANDS
   `slm-gate restart`.
 - `slm-gate mcp` is only for a tool's entry. Never run it yourself: it waits silently for a tool to talk to it.
 - `slm-gate setup-dashboard`, only when I ask for the dashboard extra.
+- The daily dashboard publish, only when I ask for it, and only from my own git clone of the repository on
+  Node 26, never from the npm install (which has no such script): `<clone>/scripts/dashboard-schedule.sh status`
+  to look, and `<clone>/scripts/dashboard-schedule.sh install --ledger "$HOME/.slm-gate/output/ledger.sqlite"`
+  to set it up. Show me the plan first: it writes one launchd file and keeps the old one as a backup. The steps:
+  https://github.com/zenithfoundry/slm-gate/blob/main/docs/reference/analytics.md#automatic-daily-refresh-macos-free
+- `ls ~/Library/LaunchAgents/com.zenithfoundry.slm-gate-dashboard.plist`, only in STEP 7, when you found an old checkout.
 - `node <old>/dist/cli.js stop; slm-gate restart`, only in STEP 5 h, when you found an old checkout.
 - `chmod 600 ~/.slm-gate/.env`, only when slm-gate says the settings file can be read or changed by other user
   accounts (it then uses no key).
