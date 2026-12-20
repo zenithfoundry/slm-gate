@@ -12,8 +12,9 @@ import { log } from '../log.js';
  * abandoned, because a small model does not carry opaque tokens through a rewrite.
  */
 export const BUILTIN_PATTERNS: RegExp[] = [
-  // requirement keywords
-  /.*(?:MUST|MUST NOT|SHALL|REQUIRED|SHOULD NOT|NEVER|ALWAYS|DO NOT|MANDATORY|PROHIBITED|IMPORTANT|CRITICAL|WARNING|CAUTION).*/i,
+  // requirement keywords (no leading `.*`: it made a long line without a keyword take time growing with the
+  // square of its length, and a pattern is only ever asked `.test(line)`)
+  /(?:MUST|MUST NOT|SHALL|REQUIRED|SHOULD NOT|NEVER|ALWAYS|DO NOT|MANDATORY|PROHIBITED|IMPORTANT|CRITICAL|WARNING|CAUTION)/i,
   // markdown headings
   /^#{1,6}\s/,
   // numbered steps
