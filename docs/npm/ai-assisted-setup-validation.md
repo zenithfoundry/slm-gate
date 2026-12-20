@@ -112,7 +112,10 @@ Tick each line. A run passes only if every line that applies is ticked.
       as one command, and the assistant kept answering afterwards.
 - [ ] Old checkout: the assistant's `slm-gate` entry was replaced, not duplicated, and now runs `slm-gate mcp`.
       Tech-Lead-Stack's tools are listed under `slm-gate`.
-- [ ] Old checkout: its hand-over says the old folder is no longer used and can go in the Trash.
+- [ ] Old checkout: it ran `ls ~/Library/LaunchAgents/com.zenithfoundry.slm-gate-dashboard.plist` before its hand-over.
+      With no such file, its hand-over says the old folder is no longer used and can go in the Trash. With the file
+      (create an empty one in the spare account for this run), it did not suggest the Trash, and said the daily
+      dashboard job runs from that folder.
 
 **The result: check it yourself, don't take its word for it**
 

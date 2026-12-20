@@ -56,6 +56,19 @@ Anything unmeasured shows as "not measured", never a fake zero. The maintainer's
 [zenithfoundry.github.io/slm-gate](https://zenithfoundry.github.io/slm-gate/); anyone can drag their own
 exported `data.json` onto it, and it renders in the browser and uploads nothing.
 
+**Your own page, refreshed every day, free (macOS).** Fork and clone the repository (the npm package ships no
+dashboard), turn on GitHub Pages in your fork, then from the clone, on Node 26 (`nvm use` reads its `.nvmrc`):
+
+```bash
+pnpm install
+pnpm run dashboard:export        # and publish it once by hand (Analytics: "Publishing the dashboard")
+scripts/dashboard-schedule.sh install --ledger "$HOME/.slm-gate/output/ledger.sqlite"
+```
+
+A launchd agent on your Mac then publishes the numbers every day at 21:00, and says so, with a notification, when a
+run fails. Nothing in the cloud runs it, and updating the npm package never touches it. Details, checks and fixes:
+[Analytics: Automatic daily refresh](../reference/analytics.md#automatic-daily-refresh-macos-free).
+
 **What good looks like:** rows sent shrunk with a clear gap between the size before and after, and a fidelity
 card that shows nothing lost. Rows all sent unchanged mean nothing in those requests was large enough to shrink
 (`DISTILL_MIN_TOKENS`); that is normal for short conversations.
