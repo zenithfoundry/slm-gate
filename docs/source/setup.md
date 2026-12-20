@@ -13,9 +13,11 @@ work either way. To have the short `slm-gate` command on your path, run `pnpm li
 
 ## 1. Clone and build
 
-You need [Node.js 22 or newer](https://nodejs.org), [pnpm 10](https://pnpm.io/installation), and
+You need [Node.js](https://nodejs.org), [pnpm 10](https://pnpm.io/installation), and
 [Ollama](https://ollama.com/download) installed and running. 16 GB of RAM or more:
-[Hardware](../reference/hardware.md).
+[Hardware](../reference/hardware.md). A checkout is pinned to **Node 26** (the `.nvmrc` in the repository: `nvm use`
+or `fnm use` reads it), and the scheduled dashboard job runs on it. The published npm package still runs on
+Node 22 or newer, so nobody installing from npm needs to change anything.
 
 ```bash
 git clone https://github.com/zenithfoundry/slm-gate.git small-language-model-gate
@@ -85,6 +87,7 @@ All read the checkout's `.env` and ledger. None needs an API key.
 | `pnpm run dev <command>` | The same |
 | `pnpm run dashboard` | The local dashboard at `http://localhost:8790` (below) |
 | `pnpm run dashboard:export` | Writes the dashboard as a static `site/` folder, numbers and dates only |
+| `scripts/dashboard-schedule.sh install` (also `status`, `uninstall`, `print`) | macOS: publishes the dashboard to GitHub Pages every day at 21:00 from a launchd agent, free; a failed run says so ([Analytics](../reference/analytics.md#automatic-daily-refresh-macos-free)) |
 | `pnpm run ledger:report` | Tokens saved per UTC day and all-time, from the ledger alone |
 | `pnpm run ledger:verify --from <date> --to <date>` | Compares the ledger's events and scores with what Langfuse holds, read-only |
 | `pnpm run ledger:wipe-langfuse` | Removes the gate's traces from the Langfuse project |
@@ -119,7 +122,8 @@ LEDGER_PATH=$HOME/.slm-gate/output/ledger.sqlite pnpm run dashboard
 ```
 
 The dashboard and the export check this: when the running gate writes to another ledger, they say so and name
-the `LEDGER_PATH` to set. Publishing the dashboard to GitHub Pages, and refreshing it daily:
+the `LEDGER_PATH` to set. Publishing the dashboard to GitHub Pages, and refreshing it daily
+(`scripts/dashboard-schedule.sh install`, macOS):
 [Analytics: publishing the dashboard](../reference/analytics.md#publishing-the-dashboard).
 
 ## Checkout facts worth knowing

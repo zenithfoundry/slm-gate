@@ -70,7 +70,12 @@ below first: they copy from this folder.
 
 Publishing the savings dashboard from that folder? Keep it instead, and point the dashboard at your new history
 ([Publishing the dashboard](../reference/analytics.md#publishing-the-dashboard)): otherwise the page stops on the
-day you switched.
+day you switched. To find out, look for the daily job: `ls ~/Library/LaunchAgents/com.zenithfoundry.slm-gate-dashboard.plist`.
+If the file exists, that job runs a script in this folder, so the folder must stay (or you
+[install the job from another checkout first](../reference/analytics.md#automatic-daily-refresh-macos-free)); in a
+folder that is gone, the job can no longer run, and nothing reports it. To keep publishing from the same folder
+against the npm install's history, run `scripts/dashboard-schedule.sh install --ledger "$HOME/.slm-gate/output/ledger.sqlite"`
+from it.
 
 The assistant tells you which folder it was. Once everything works, drag that folder to the Trash. If anything stops
 working, drag it back out and [tell us what happened](https://github.com/zenithfoundry/slm-gate/issues).
