@@ -14,6 +14,28 @@
 
 * **mcp-gate:** a local-model failure note (`# Note` with `[resolver_*]` or `[distill_*]`) is returned only to the call where the failure happened and is no longer stored in the conditioning or semantic cache. Before, one brief Ollama outage was replayed on every later cache hit as "the local model could not be reached". Opening the ledger now deletes cached rows that an earlier build stored with such a note.
 
+## [1.7.1](https://github.com/zenithfoundry/slm-gate/compare/v1.7.0...v1.7.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **deps:** bump actions/setup-node from 7.1.0 to 7.2.0 ([73a6110](https://github.com/zenithfoundry/slm-gate/commit/73a6110603b57f36d03d6b4284741c0d7b5c32d9))
+* **deps:** bump actions/setup-node from 7.1.0 to 7.2.0 ([98d5386](https://github.com/zenithfoundry/slm-gate/commit/98d5386564c3782d7bbc436e0cc08ee9babb37e4))
+* **deps:** bump github/codeql-action/analyze from 4.39.5 to 4.39.6 ([0fb2d00](https://github.com/zenithfoundry/slm-gate/commit/0fb2d0087546e997624dda5f1f6dbc9e02f446e8))
+* **deps:** bump github/codeql-action/analyze from 4.39.5 to 4.39.6 ([934eea6](https://github.com/zenithfoundry/slm-gate/commit/934eea6a82039d2c85218ab6dca9a7763f4f81cc))
+* **deps:** bump github/codeql-action/init from 4.39.5 to 4.39.6 ([bf87a18](https://github.com/zenithfoundry/slm-gate/commit/bf87a1803add7679e4db6d843c5f0043471d708f))
+* **deps:** bump github/codeql-action/init from 4.39.5 to 4.39.6 ([bdea924](https://github.com/zenithfoundry/slm-gate/commit/bdea924f4a60d756b2df46d5b114904d996e8e13))
+* **deps:** bump github/codeql-action/upload-sarif from 4.39.5 to 4.39.6 ([7154289](https://github.com/zenithfoundry/slm-gate/commit/7154289f9db1371e22e821e39041cc3d2d0030b2))
+* **deps:** bump github/codeql-action/upload-sarif from 4.39.5 to 4.39.6 ([98b2ec6](https://github.com/zenithfoundry/slm-gate/commit/98b2ec6901d365741daf2c34b7faad58ee5e7b78))
+* **deps:** bump googleapis/release-please-action from 5.0.0 to 5.0.1 ([136b245](https://github.com/zenithfoundry/slm-gate/commit/136b245a0746d2755d08b7b6870c117c639717c4))
+* **deps:** bump googleapis/release-please-action from 5.0.0 to 5.0.1 ([36d01c3](https://github.com/zenithfoundry/slm-gate/commit/36d01c369ef92ba81d76bf37514ccbbfb866edb7))
+* **deps:** bump the minor-and-patch group across 1 directory with 3 updates ([70ac815](https://github.com/zenithfoundry/slm-gate/commit/70ac815968bff43e749fa0974b484ba1f4730531))
+* **deps:** bump the minor-and-patch group across 1 directory with 3 updates ([85ca3be](https://github.com/zenithfoundry/slm-gate/commit/85ca3bef84827acca10eabb41122f02168f38356))
+* **deps:** remove unused Langfuse and OpenTelemetry packages ([6da56ba](https://github.com/zenithfoundry/slm-gate/commit/6da56ba28e0f509553fb630160d3eb461e3c6d93))
+* **llm-gate:** send the 413 after a refused upload ends ([f86e5e7](https://github.com/zenithfoundry/slm-gate/commit/f86e5e75c8f331f76b6ffec3896e3206a5bc29fb))
+* remove unused Langfuse/OpenTelemetry packages and make the 413 reach the client ([dfd89ec](https://github.com/zenithfoundry/slm-gate/commit/dfd89ec2b5d2b317e9b334b5fdeff2db091cefc8))
+* **tests:** standardize afterEach cleanup syntax across test files ([9343aaf](https://github.com/zenithfoundry/slm-gate/commit/9343aaf118208d9b6b7c46504b2827d84a1f3f31))
+
 ## [1.7.0](https://github.com/zenithfoundry/slm-gate/compare/v1.6.0...v1.7.0) (2026-12-08)
 
 
