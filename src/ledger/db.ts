@@ -12,6 +12,26 @@ import { log } from '../log.js';
 let db: Database.Database | null = null;
 
 /**
+ * How long a gate waits for another process's write lock on the ledger before a statement fails with SQLITE_BUSY.
+ * Every ledger call is synchronous, so better-sqlite3's default 5 s wait would freeze the whole gate: every tool call
+ * or model stream behind it. A row that still cannot be written is retried in the background (writeEvent).
+ */
+export const GATE_BUSY_TIMEOUT_MS = 100;
+
+/** The busy wait every open applies after its start-up work; null keeps better-sqlite3's 5 s (CLI commands). */
+let busyTimeoutMs: number | null = null;
+
+/**
+ * For the two gates, at start-up: wait at most GATE_BUSY_TIMEOUT_MS for the write lock, on the open connection and
+ * on any later reopen. Opening still creates the schema and runs the start-up sweep under the default wait, once.
+ * Never opens the ledger itself, so a ledger that cannot be opened does not stop a gate.
+ */
+export function useGateBusyTimeout(): void {
+  busyTimeoutMs = GATE_BUSY_TIMEOUT_MS;
+  db?.pragma(`busy_timeout = ${busyTimeoutMs}`);
+}
+
+/**
  * The exact headers of the per-call failure notes the conditioning pipeline appends (failureNotes in
  * src/mcp-gate/pipeline.ts). Earlier builds cached a note together with the result, so one local-model
  * outage was replayed on every later hit as "the local model could not be reached".
@@ -39,12 +59,23 @@ function removeCachedFailureNotes(database: Database.Database): void {
   if (cacheRows + semcacheRows > 0) log.info('ledger', 'removed cached results that carried a failure note', { cache: cacheRows, semcache: semcacheRows });
 }
 
+/**
+ * The ledger file to open: CONFIG.LEDGER_PATH, or an error that says why it cannot be used. A relative path is
+ * refused before anything touches the disk: it would be read from the folder the coding tool has open, so every
+ * project would get a ledger of tool output inside it. For getDb and every command that opens the ledger itself.
+ */
+export function usableLedgerPath(): string {
+  const problem = CONFIG.LEDGER_PATH_PROBLEM;
+  if (problem) throw new Error(`${problem.message} Fix: ${problem.fix}`);
+  return CONFIG.LEDGER_PATH;
+}
+
 export function getDb(): Database.Database {
   if (!db) {
-    // CONFIG.LEDGER_PATH always resolves (a blank env value is treated as unset and takes the
-    // absolute default under OUTPUT_DIR), so there is deliberately no cwd-relative fallback:
-    // MCP hosts spawn this process with a working directory that may not exist.
-    const ledgerPath = CONFIG.LEDGER_PATH;
+    // A blank env value is treated as unset and takes the absolute default under OUTPUT_DIR, and a relative value
+    // is refused, so there is deliberately no cwd-relative path: MCP hosts spawn this process with a working
+    // directory that is the open project, or one that may not exist.
+    const ledgerPath = usableLedgerPath();
     const dir = path.dirname(ledgerPath);
     // The ledger holds raw tool output (elision originals, cached text, conversation summaries), so a new
     // folder and file are the owner's alone. SQLite gives -wal and -shm the main file's mode. Flag 'a' creates
@@ -56,6 +87,9 @@ export function getDb(): Database.Database {
     if (ledgerPath !== ':memory:') fs.writeFileSync(ledgerPath, '', { flag: 'a', mode: 0o600 });
     db = new Database(ledgerPath);
     db.pragma('journal_mode = WAL');
+    // A deleted row (the retention sweep below, a pruned cache entry) is overwritten with zeros, not left
+    // readable in a free page of a file that holds raw tool output. Per connection, so set on every open.
+    db.pragma('secure_delete = ON');
     db.exec(`
       CREATE TABLE IF NOT EXISTS distill_policy (
         tool_pattern TEXT PRIMARY KEY,
@@ -267,6 +301,7 @@ export function getDb(): Database.Database {
     db.prepare(`DELETE FROM llm_distilled WHERE created_at < ?`).run(cutoff);
 
     removeCachedFailureNotes(db);
+    if (busyTimeoutMs !== null) db.pragma(`busy_timeout = ${busyTimeoutMs}`);
   }
   return db;
 }
@@ -291,6 +326,12 @@ export function __resetDbForTests(): void {
  * @param layer - Identifier for the calling layer (e.g. 'mcp-gate', 'llm-gate', 'sync')
  */
 export function logLedgerInfo(layer: string): void {
+  const problem = CONFIG.LEDGER_PATH_PROBLEM;
+  if (problem) {
+    // Never opened (getDb refuses it): every row is dropped with a warning until the setting is fixed.
+    log.warn(layer, `${problem.message} Fix: ${problem.fix}`);
+    return;
+  }
   const resolved = path.resolve(CONFIG.LEDGER_PATH);
   try {
     const database = getDb();

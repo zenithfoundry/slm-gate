@@ -82,6 +82,27 @@ describe('SLM Client', () => {
     }
   });
 
+  it('ends a request of a client made withSignal when the caller signal ends, and refuses later ones at once', async () => {
+    // The MCP gate's conditioning budget: a generation it stopped waiting for must not keep the GPU busy.
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => new Promise<Response>((_, reject) => {
+      const signal = (init as RequestInit).signal!;
+      if (signal.aborted) return reject(signal.reason);
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }));
+    try {
+      const deadline = new AbortController();
+      const slm = new SLM().withSignal(deadline.signal);
+      const pending = slm.generateText({ model: 'qwen', messages: [{ role: 'user', content: 'p' }] });
+      deadline.abort();
+      await expect(pending).rejects.toBeDefined();
+      expect((fetchSpy.mock.calls[0][1] as RequestInit).signal!.aborted).toBe(true);
+
+      await expect(slm.generateText({ model: 'qwen', messages: [{ role: 'user', content: 'p' }] })).rejects.toBeDefined();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('sends think at the request level, not inside options', async () => {
     // Regression guard. Ollama ignores unknown keys in `options`, so `think` placed there left
     // reasoning ENABLED: qwen3.5 spent the whole num_predict budget thinking and returned empty

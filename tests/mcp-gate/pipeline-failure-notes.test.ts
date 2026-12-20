@@ -27,7 +27,7 @@ jest.unstable_mockModule('../../src/resolver/index.js', () => ({
 jest.unstable_mockModule('../../src/mcp-gate/ground.js', () => ({ scan: async () => '' }));
 const setSemanticCache = jest.fn(async (_params: { text: string; response: unknown; rootPath?: string }) => undefined);
 jest.unstable_mockModule('../../src/cache/index.js', () => ({ checkSemanticCache: async () => null, setSemanticCache }));
-jest.unstable_mockModule('../../src/models/slm.js', () => ({ SLM: class {} }));
+jest.unstable_mockModule('../../src/models/slm.js', () => ({ SLM: class { withSignal() { return this; } } }));
 // Distillation is the only stage whose failure must be forced here; the rest of the module is not used.
 const distillToolResultWithStats = jest.fn(async (params: { text: string }) => ({ text: params.text, fidelity: null }));
 jest.unstable_mockModule('../../src/utils/elision.js', () => ({

@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
-import { isLocalRequest, isLoopbackAddress, listenOnThisComputer } from '../../src/utils/local-only.js';
+import { isLocalRequest, isLoopbackAddress, keySafeAt, listenOnThisComputer } from '../../src/utils/local-only.js';
 
 describe('isLocalRequest', () => {
   it.each(['localhost:8787', '127.0.0.1:8787', '[::1]:8787', 'LOCALHOST:8787', 'localhost'])('accepts a request addressed to %s', host => {
@@ -72,6 +72,21 @@ function canConnect(host: string, port: number): Promise<boolean> {
 const lanAddress = Object.values(os.networkInterfaces()).flat()
   .find(address => address && address.family === 'IPv4' && !address.internal)?.address;
 const ipv6Loopback = Object.values(os.networkInterfaces()).flat().some(address => address?.address === '::1');
+
+describe('keySafeAt (a key may be sent to this address)', () => {
+  it.each(['https://api.example.test/v1', 'https://192.168.1.20:8443', 'http://localhost:11434', 'http://127.0.0.1:8080/v1', 'http://127.1.2.3', 'http://[::1]:11434'])(
+    'accepts %s: encrypted, or this computer', address => {
+      expect(keySafeAt(address)).toBe(true);
+      expect(keySafeAt(new URL(address))).toBe(true);
+    },
+  );
+
+  it.each(['http://192.168.1.20:8080/v1', 'http://10.0.0.5:11434', 'http://api.example.test/v1', 'http://localhost.evil.test', 'http://0.0.0.0:11434', 'localhost:11434', 'not a url'])(
+    'refuses %s: plain http to another computer, or not a full address', address => {
+      expect(keySafeAt(address)).toBe(false);
+    },
+  );
+});
 
 describe('listenOnThisComputer', () => {
   let servers: http.Server[] = [];

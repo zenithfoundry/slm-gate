@@ -1,5 +1,5 @@
 /**
- * The Langfuse mirror: every event is queued in SQLite at write time (mirrorEvent) and shipped later by
+ * The Langfuse mirror: while Langfuse is set up, every event is queued in SQLite at write time (mirrorEvent) and shipped later by
  * flushQueue, which both gates share: rows are claimed atomically, retried with backoff, and parked in
  * langfuse_dead_letter after repeated per-item rejections so one bad row never blocks the queue.
  */
@@ -39,6 +39,9 @@ export class LangfuseSink {
   }
 
   static mirrorEvent(e: LedgerEvent) {
+    // Without Langfuse nothing ever ships this queue, so a row here would only grow the file for ever.
+    // `ledger:sync` sends the history from the events table once Langfuse is set up.
+    if (!this.hasValidConfig()) return;
     try {
       const payload = formatEventForLangfuse(e);
       const statement = getDb().prepare('INSERT INTO langfuse_queue (payload) VALUES (?)');

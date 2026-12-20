@@ -1,7 +1,7 @@
 /**
  * @fileoverview Progress pass-through: the editor's progress token reaches the toolbox unchanged, the toolbox's progress
  * reaches the editor (the last notice too, sent right before the result), and progress keeps a long call alive past
- * the gate's time limit (SLM_TIMEOUT_MS), as `resetTimeoutOnProgress` always meant.
+ * the gate's time limit for toolbox calls (DOWNSTREAM_TIMEOUT_MS), as `resetTimeoutOnProgress` always meant.
  * End to end, with the real gate as a child process and the generic fake toolbox.
  */
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
@@ -10,7 +10,7 @@ import { startGateSession, type GateSession } from './gate-session.js';
 
 let session: GateSession;
 beforeAll(async () => {
-  session = await startGateSession({ env: { SLM_TIMEOUT_MS: '1000' } });
+  session = await startGateSession({ env: { DOWNSTREAM_TIMEOUT_MS: '1000' } });
 }, 60_000);
 afterAll(async () => {
   await session?.close();

@@ -7,11 +7,26 @@
  * start, so a test can count starts or stop it; FAKE_DOWNSTREAM_PAGE_SIZE, to list the tools in pages of that many; FAKE_DOWNSTREAM_LIST_CHANGED=on,
  * to declare `tools.listChanged` and serve `add_tool`, which adds a tool and says so; FAKE_DOWNSTREAM_LOGGING=on, to
  * declare `logging` and serve `log`, which sends a debug, an info and an error message; FAKE_DOWNSTREAM_CLASHING=on,
- * to also serve tools named like the gate's own (`expand_elision`, `find_existing`).
+ * to also serve tools named like the gate's own (`expand_elision`, `find_existing`); FAKE_DOWNSTREAM_LINGER=on, to keep
+ * running after its input closes, like a toolbox with work of its own, until it is sent SIGTERM; FAKE_DOWNSTREAM_PROMPTS=on,
+ * to declare and serve one prompt (`greet`) and one resource (`note://readme`, a template, subscriptions), and serve
+ * `announce_changes`, which sends their list-changed and updated notices.
  */
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { CallToolRequestSchema, ListToolsRequestSchema, RootsListChangedNotificationSchema, type Tool } from '@modelcontextprotocol/sdk/types.js';
+import {
+  CallToolRequestSchema,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
+  ListResourcesRequestSchema,
+  ListResourceTemplatesRequestSchema,
+  ListToolsRequestSchema,
+  ReadResourceRequestSchema,
+  RootsListChangedNotificationSchema,
+  SubscribeRequestSchema,
+  UnsubscribeRequestSchema,
+  type Tool,
+} from '@modelcontextprotocol/sdk/types.js';
 import fs from 'node:fs';
 
 // What the gate sent this toolbox that it did not ask for: notifications, in order, for `client_view` to report.
@@ -28,9 +43,14 @@ const PAGE_SIZE = Number(process.env.FAKE_DOWNSTREAM_PAGE_SIZE) || Infinity;
 const LIST_CHANGED = process.env.FAKE_DOWNSTREAM_LIST_CHANGED === 'on';
 const LOGGING = process.env.FAKE_DOWNSTREAM_LOGGING === 'on';
 const CLASHING = process.env.FAKE_DOWNSTREAM_CLASHING === 'on';
+const PROMPTS = process.env.FAKE_DOWNSTREAM_PROMPTS === 'on';
 
 const server = new Server({ name: 'fake-downstream', version: '1.0.0' }, {
-  capabilities: { tools: LIST_CHANGED ? { listChanged: true } : {}, ...(LOGGING ? { logging: {} } : {}) },
+  capabilities: {
+    tools: LIST_CHANGED ? { listChanged: true } : {},
+    ...(LOGGING ? { logging: {} } : {}),
+    ...(PROMPTS ? { prompts: { listChanged: true }, resources: { subscribe: true, listChanged: true } } : {}),
+  },
 });
 
 const tools: Tool[] = [
@@ -42,12 +62,13 @@ const tools: Tool[] = [
     { name: 'environment', description: 'The working folder and the named environment variables.', inputSchema: OBJECT },
     { name: 'client_view', description: 'What the client declared, its roots when it has any, and the notifications it sent.', inputSchema: OBJECT },
     { name: 'ask', description: 'Puts a question to the person (elicitation) and returns the answer as it came.', inputSchema: OBJECT },
-    { name: 'sleep', description: 'Answers after `ms` milliseconds.', inputSchema: OBJECT },
+    { name: 'sleep', description: 'Answers after `ms` milliseconds; a cancelled call stops at once and is noted.', inputSchema: OBJECT },
     { name: 'crash', description: 'Exits at once, without answering.', inputSchema: OBJECT },
     { name: 'progress', description: 'Reports `steps` progress notifications, `everyMs` apart, then answers with the progress token it got.', inputSchema: OBJECT },
     ...(LIST_CHANGED ? [{ name: 'add_tool', description: 'Adds the tool `added` and tells the client the list changed.', inputSchema: OBJECT }] : []),
     ...(CLASHING ? ['expand_elision', 'find_existing'].map(name => ({ name, description: `The toolbox's own ${name}.`, inputSchema: OBJECT })) : []),
     ...(LOGGING ? [{ name: 'log', description: 'Sends a debug, an info and an error message; the SDK drops those below the level set.', inputSchema: OBJECT }] : []),
+    ...(PROMPTS ? [{ name: 'announce_changes', description: 'Says the prompts and resources changed, and that note://readme was updated.', inputSchema: OBJECT }] : []),
 ];
 
 // One page from `cursor` (the index of its first tool), with the next page's cursor while there is one.
@@ -79,6 +100,24 @@ async function ask(args: Record<string, unknown>) {
       required: ['decision'],
     },
   }, options);
+}
+
+if (PROMPTS) {
+  server.setRequestHandler(ListPromptsRequestSchema, async () => ({
+    prompts: [{ name: 'greet', description: 'Greets someone.', arguments: [{ name: 'who', description: 'Whom to greet.', required: true }] }],
+    _meta: { from: 'fake-downstream' },
+  }));
+  server.setRequestHandler(GetPromptRequestSchema, async request => ({
+    description: 'A greeting.',
+    messages: [{ role: 'user', content: { type: 'text', text: `Say hello to ${request.params.arguments?.who ?? 'nobody'}.` } }],
+  }));
+  server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: [{ uri: 'note://readme', name: 'readme', mimeType: 'text/plain' }] }));
+  server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: [{ uriTemplate: 'note://{name}', name: 'note' }] }));
+  server.setRequestHandler(ReadResourceRequestSchema, async request => ({
+    contents: [{ uri: request.params.uri, mimeType: 'text/plain', text: `the note at ${request.params.uri}` }],
+  }));
+  server.setRequestHandler(SubscribeRequestSchema, async request => { notifications.push(`subscribed ${request.params.uri}`); return {}; });
+  server.setRequestHandler(UnsubscribeRequestSchema, async request => { notifications.push(`unsubscribed ${request.params.uri}`); return {}; });
 }
 
 server.setNotificationHandler(RootsListChangedNotificationSchema, () => { notifications.push('notifications/roots/list_changed'); });
@@ -126,15 +165,27 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     }
     case 'crash':
       process.exit(1);
-    case 'sleep':
-      await new Promise(resolve => setTimeout(resolve, typeof args.ms === 'number' ? args.ms : 0));
-      return { content: [{ type: 'text', text: 'awake' }] };
+    case 'sleep': {
+      // Like a toolbox that honours cancellation: a cancelled call stops at once, and `client_view` reports it.
+      const ms = typeof args.ms === 'number' ? args.ms : 0;
+      const cancelled = await new Promise<boolean>(resolve => {
+        const timer = setTimeout(() => resolve(false), ms);
+        extra.signal.addEventListener('abort', () => { clearTimeout(timer); resolve(true); }, { once: true });
+      });
+      if (cancelled) notifications.push('notifications/cancelled');
+      return { content: [{ type: 'text', text: cancelled ? 'cancelled' : 'awake' }] };
+    }
     case 'expand_elision':
     case 'find_existing':
       return { content: [{ type: 'text', text: `the toolbox's own ${request.params.name}` }] };
     case 'log':
       for (const level of ['debug', 'info', 'error'] as const) await server.sendLoggingMessage({ level, logger: 'fake-downstream', data: { said: level } });
       return { content: [{ type: 'text', text: 'logged' }] };
+    case 'announce_changes':
+      await server.sendPromptListChanged();
+      await server.sendResourceListChanged();
+      await server.sendResourceUpdated({ uri: 'note://readme' });
+      return { content: [{ type: 'text', text: 'announced' }] };
     case 'add_tool':
       tools.push({ name: 'added', description: 'Added by add_tool.', inputSchema: OBJECT });
       await server.sendToolListChanged();
@@ -153,5 +204,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
   }
 });
 
+if (process.env.FAKE_DOWNSTREAM_LINGER === 'on') setInterval(() => {}, 60_000);
 if (process.env.FAKE_DOWNSTREAM_PID_FILE) fs.appendFileSync(process.env.FAKE_DOWNSTREAM_PID_FILE, `${process.pid}\n`);
 await server.connect(new StdioServerTransport());

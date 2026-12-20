@@ -59,8 +59,8 @@ describe('elicitation pass-through, end to end', () => {
     });
   }, 60_000);
 
-  it('waits for an answer longer than the call time limit (SLM_TIMEOUT_MS), which still limits other calls', async () => {
-    session = await startGateSession({ env: { SLM_TIMEOUT_MS: '1000' }, editor: { capabilities: { elicitation: {} } } });
+  it('waits for an answer longer than the call time limit (DOWNSTREAM_TIMEOUT_MS), which still limits other calls', async () => {
+    session = await startGateSession({ env: { DOWNSTREAM_TIMEOUT_MS: '1000' }, editor: { capabilities: { elicitation: {} } } });
     session.client.setRequestHandler(ElicitRequestSchema, () =>
       new Promise(resolve => setTimeout(() => resolve({ action: 'accept', content: { decision: 'deny' } }), 2500)));
     expect(await askThroughGate(session)).toEqual({ action: 'accept', content: { decision: 'deny' } });
@@ -69,7 +69,7 @@ describe('elicitation pass-through, end to end', () => {
   }, 60_000);
 
   it('gives the toolbox the whole time limit again once the person has answered', async () => {
-    session = await startGateSession({ env: { SLM_TIMEOUT_MS: '1000' }, editor: { capabilities: { elicitation: {} } } });
+    session = await startGateSession({ env: { DOWNSTREAM_TIMEOUT_MS: '1000' }, editor: { capabilities: { elicitation: {} } } });
     session.client.setRequestHandler(ElicitRequestSchema, () =>
       new Promise(resolve => setTimeout(() => resolve({ action: 'accept', content: { decision: 'approve' } }), 700)));
     // Answered at about 0.7 s; the toolbox then works 0.6 s more, past the first second but within a second of the answer.
