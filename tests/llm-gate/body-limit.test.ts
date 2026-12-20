@@ -18,14 +18,14 @@ beforeAll(async () => {
 afterAll(() => new Promise(resolve => { gate.closeAllConnections(); gate.close(resolve); }));
 
 describe('request body limit', () => {
-  it('answers 413 to a body over 32 MB without reading the rest', async () => {
+  it('answers 413 to a body over 32 MB without keeping the rest', async () => {
     const status = await new Promise<number>((resolve, reject) => {
       const req = http.request({ host: '127.0.0.1', port: gatePort, method: 'POST', path: '/v1/messages', agent: false }, res => {
         res.resume();
         resolve(res.statusCode ?? 0);
       });
-      // The server cuts the connection after answering; that is not a failure of this test.
-      req.on('error', () => {});
+      // A broken pipe or reset here means the client never got to read the 413.
+      req.on('error', reject);
       req.setTimeout(10_000, () => reject(new Error('no answer')));
       const chunk = Buffer.alloc(1024 * 1024, 'x');
       for (let i = 0; i < 33; i++) req.write(chunk);
