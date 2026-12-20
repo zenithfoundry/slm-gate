@@ -31,7 +31,9 @@ const OUTPUT_DIR = path.join(HOME_DIR, 'output');
 // The caller's cwd .env is deliberately NOT loaded as a fallback: it would pull an
 // unrelated project's PROVIDER, CLOUD_API_KEY and CLOUD_MODEL into this process.
 // Host-supplied process.env still wins, because dotenv never overrides an existing var.
-const envFile = config({ path: path.join(HOME_DIR, '.env') });
+// debug: false whatever DOTENV_CONFIG_DEBUG says: dotenv's debug lines go to stdout, which in the stdio MCP server is
+// the protocol channel, and this runs before anything can move console.log to stderr.
+const envFile = config({ path: path.join(HOME_DIR, '.env'), debug: false });
 
 // Zod pre-processors for env strings
 const parseInteger = (fallback: number) => z.string().optional().transform(v => v ? parseInt(v, 10) : fallback);
@@ -146,6 +148,12 @@ export const envSchema = z.object({
     .min(32, 'LLM_GATE_CLIENT_TOKEN must be at least 32 characters; make one with `openssl rand -hex 32`')
     .optional(),
   DOWNSTREAM_MCP: parseDownstreamMcp(),
+  // A toolbox reached over HTTP (DOWNSTREAM_MCP `url`) may ask for the editor's workspace folders only when this is
+  // on: folder paths are personal data. A toolbox started as a command always may.
+  DOWNSTREAM_HTTP_ROOTS: parseBoolean(false),
+  // A toolbox reached over HTTP may put questions to the person in the editor (MCP elicitation) only when this is on.
+  // A toolbox started as a command always may.
+  DOWNSTREAM_HTTP_ELICITATION: parseBoolean(false),
   MCP_GATE_TRANSPORT: z.enum(['stdio', 'http']).default('stdio'),
   MCP_GATE_PORT: parseInteger(8788),
 
@@ -244,10 +252,13 @@ export const CONFIG_ENV_KEYS: readonly string[] = Object.keys(envSchema.shape);
  * environment it is given. A toolbox's own settings go in DOWNSTREAM_MCP's `env`.
  *
  * @param env The environment to copy (process.env)
- * @returns The same variables minus every name in CONFIG_ENV_KEYS
+ * @returns The same variables minus every name in CONFIG_ENV_KEYS, minus SLM_GATE_HOME (read outside the schema, in
+ *   src/home-dir.ts, because it says where the .env is), and minus anything else slm-gate's own .env set (an old
+ *   setting, a key kept there for a script). A value the environment itself set (the editor's) still goes through.
  */
 export function withoutSlmGateSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !CONFIG_ENV_KEYS.includes(name)));
+  const fromEnvFile = (name: string) => envFile.parsed?.[name] !== undefined && env[name] === envFile.parsed[name];
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !CONFIG_ENV_KEYS.includes(name) && name !== 'SLM_GATE_HOME' && !fromEnvFile(name)));
 }
 
 /** The model gate's keys and client token, which `slm-gate config` prints only as <SET> or <UNSET>. */
@@ -323,25 +334,30 @@ export function requireKeys(keys: Array<keyof typeof CONFIG>) {
   }
 }
 
+/**
+ * The configuration as `slm-gate config` prints it: every key and token as <SET> or <UNSET>, and the values of the
+ * toolbox's own DOWNSTREAM_MCP `headers` and `env` (its tokens, say) as <SET>, with their names shown.
+ */
+export function printableConfig(config: typeof CONFIG): Record<string, unknown> {
+  const shown = (value: unknown) => value ? '<SET>' : '<UNSET>';
+  const printable: Record<string, unknown> = {
+    ...config,
+    CLOUD_API_KEY: shown(config.CLOUD_API_KEY),
+    LANGFUSE_SECRET_KEY: shown(config.LANGFUSE_SECRET_KEY),
+    LANGFUSE_PUBLIC_KEY: shown(config.LANGFUSE_PUBLIC_KEY),
+  };
+  for (const key of GATE_SECRET_SETTINGS) printable[key] = shown(config[key]);
+  const downstream = config.DOWNSTREAM_MCP;
+  const hidden = (values?: Record<string, string>) => values && Object.fromEntries(Object.keys(values).map(name => [name, '<SET>']));
+  if (downstream) printable.DOWNSTREAM_MCP = 'command' in downstream ? { ...downstream, env: hidden(downstream.env) } : { ...downstream, headers: hidden(downstream.headers) };
+  return printable;
+}
+
 // Config test script executed via `pnpm run config`
 if (isEntryPoint(import.meta.url)) {
   console.log('=== SMALL-LANGUAGE-MODEL-GATE CONFIGURATION ===');
   
-  const redactedConfig = { ...CONFIG } as any;
-  if (redactedConfig.CLOUD_API_KEY) redactedConfig.CLOUD_API_KEY = '<SET>';
-  else redactedConfig.CLOUD_API_KEY = '<UNSET>';
-  
-  if (redactedConfig.LANGFUSE_SECRET_KEY) redactedConfig.LANGFUSE_SECRET_KEY = '<SET>';
-  else redactedConfig.LANGFUSE_SECRET_KEY = '<UNSET>';
-
-  if (redactedConfig.LANGFUSE_PUBLIC_KEY) redactedConfig.LANGFUSE_PUBLIC_KEY = '<SET>';
-  else redactedConfig.LANGFUSE_PUBLIC_KEY = '<UNSET>';
-
-  for (const key of GATE_SECRET_SETTINGS) {
-    redactedConfig[key] = CONFIG[key] ? '<SET>' : '<UNSET>';
-  }
-
-  console.log(JSON.stringify(redactedConfig, null, 2));
+  console.log(JSON.stringify(printableConfig(CONFIG), null, 2));
 
   console.log('\n--- Summary ---');
   console.log(`brain: ${CONFIG.SLM_BRAIN_MODEL} | gate: ${CONFIG.SLM_GATE_MODEL}`);

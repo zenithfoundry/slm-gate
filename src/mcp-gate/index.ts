@@ -1,6 +1,6 @@
 import type http from 'node:http';
 import { CONFIG } from '../config.js';
-import { createServer } from './server.js';
+import { serve } from './server.js';
 import { installLangfuseFlushLifecycle } from '../ledger/flush-lifecycle.js';
 import { logLedgerInfo } from '../ledger/index.js';
 import { log } from '../log.js';
@@ -62,10 +62,12 @@ async function main() {
   }
 
   try {
-    const { start } = await createServer({ notices });
-    listening = await start();
-    log.info('mcp-gate', 'Server is running and listening for messages.');
+    // The server is created once the editor's initialize arrives (serve()); in HTTP mode, that is after listening.
+    const served = await serve({ notices });
+    listening = served.listening;
     watchModelGate();
+    await served.ready;
+    log.info('mcp-gate', 'Server is running and listening for messages.');
   } catch (err) {
     log.error('mcp-gate', 'Fatal error during startup', { error: err });
     process.exit(1);
