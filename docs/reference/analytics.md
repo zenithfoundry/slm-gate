@@ -149,7 +149,7 @@ renders in the browser and uploads nothing), or pass `?data=<url>` pointing at a
 
 **Coding tools on the npm install?** The gate then writes to `~/.slm-gate/output/ledger.sqlite`, not the
 checkout's ledger, and the page would stop on the day you switched. Put `LEDGER_PATH` in front of each command,
-and in the launchd agent below. Set it there, not in the checkout's `.env`: anything you run from the checkout,
+and give it to the scheduled job with `--ledger` (setup step 2 below). Set it there, not in the checkout's `.env`: anything you run from the checkout,
 benchmarks and tests included, would otherwise write into your real history.
 
 ```bash
@@ -167,12 +167,19 @@ would push and stops.
 
 ### Automatic daily refresh (macOS, free)
 
-A runner on GitHub cannot read the ledger on your machine, so the schedule runs on your Mac and GitHub only
-deploys. launchd is built into macOS; for a public repository, GitHub Actions minutes and Pages are free.
+A runner on GitHub or Vercel cannot read the ledger on your machine, so the schedule runs on your Mac and GitHub
+only deploys. launchd is built into macOS, runs a plain shell script with no model and no cloud, and for a public
+repository GitHub Pages is free.
 
 It runs once a day at 21:00 local time. If the Mac is asleep then, the job runs once on wake; several missed days
 still give one run. When the Mac is off, nothing runs and the page keeps its last numbers. A day adds at most one
 commit to `main`, and only when the numbers changed.
+
+**When a run fails, it says so.** An unattended job that stopped without a word would leave the page stale for
+days. So a failed run writes `FAILED: <what went wrong>` and what to do next to the log, shows a macOS notification
+("slm-gate dashboard not published") and exits 1; `scripts/dashboard-schedule.sh status` then shows `last exit
+code = 1`. It does not retry by itself: fix the cause, then run `scripts/dashboard-publish.sh` by hand. It also
+refuses to publish when it finds no ledger, since that would replace your numbers with zeros.
 
 What `scripts/dashboard-publish.sh` guards against (the same list is at the top of the script):
 
@@ -180,83 +187,76 @@ What `scripts/dashboard-publish.sh` guards against (the same list is at the top 
 | :--- | :--- |
 | Builds its commit with git plumbing in a throwaway index on top of the freshly fetched `origin/main`: no checkout, pull, merge, stash or staging | Changing your branch, staged files or uncommitted work. The only local effect is the fetch. |
 | Verifies the commit changes exactly `site/data.json` | Publishing anything else; `site/index.html` is never republished by timer. |
-| Plain push, never forced | Overwriting work on GitHub. If `main` moved, the push is rejected and the next run retries. |
+| Plain push, never forced | Overwriting work on GitHub. If `main` moved, the push is rejected and reported as a failure; run the script again by hand. |
 | Skips when the numbers are unchanged (the `generatedAt` stamp is ignored) | A pointless commit on every idle day. |
-| Stops if the export fails, is not valid JSON, or `main` has no published page yet | Publishing a broken or half-set-up dashboard. |
+| Stops, with a message and a notification, if git cannot reach GitHub, the export fails, no ledger is found, the export is not valid JSON, or `main` has no published page yet | Publishing a broken or half-set-up dashboard, and a failure nobody sees. |
 | Temp files owner-only (`umask 077`), deleted on exit | Leaving copies of the export behind. |
 | Exports aggregates only; reads and writes no secrets | Leaking prompts, tool names, skill names or keys. |
 
 After a publish your local `main` is one commit behind GitHub; `git pull` as usual.
 
-**Setup.**
+**Setup.** Needs a git checkout of the repository, even when your coding tools run the npm install: the
+dashboard, the publish script and the Pages workflow live there, and the npm package ships none of them. Publish
+from your own fork, since the script pushes to the checkout's `origin`. Do the one-time Pages setup above first.
 
 1. **Let the job read the repo.** macOS blocks background jobs from `~/Desktop`, `~/Documents` and
    `~/Downloads`; the log then shows `Operation not permitted`. Move the repo outside those folders (for example
    `~/repos`), or grant Full Disk Access to `/bin/bash` (System Settings → Privacy & Security → Full Disk Access).
    Moving the repo is the safer choice.
-2. **Create the agent** at `~/Library/LaunchAgents/com.zenithfoundry.slm-gate-dashboard.plist`. Replace `<REPO>`
-   with the repo's absolute path, `<NODE_BIN>` with the output of `dirname "$(command -v pnpm)"`, and `<HOME>`
-   with your home directory:
-
-   ```xml
-   <?xml version="1.0" encoding="UTF-8"?>
-   <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-   <plist version="1.0">
-   <dict>
-     <key>Label</key><string>com.zenithfoundry.slm-gate-dashboard</string>
-     <key>ProgramArguments</key>
-     <array>
-       <string>/bin/bash</string>
-       <string><REPO>/scripts/dashboard-publish.sh</string>
-     </array>
-     <key>EnvironmentVariables</key>
-     <dict>
-       <key>PATH</key><string><NODE_BIN>:/usr/bin:/bin:/usr/sbin:/sbin</string>
-     </dict>
-     <key>StartCalendarInterval</key>
-     <dict>
-       <key>Hour</key><integer>21</integer>
-       <key>Minute</key><integer>0</integer>
-     </dict>
-     <key>StandardOutPath</key><string><HOME>/Library/Logs/slm-gate-dashboard-publish.log</string>
-     <key>StandardErrorPath</key><string><HOME>/Library/Logs/slm-gate-dashboard-publish.log</string>
-   </dict>
-   </plist>
-   ```
-
-   launchd starts jobs with a bare `PATH`, so it must name the Node install the repo's dependencies were built
-   with (`better-sqlite3` is compiled for that exact Node). After switching Node versions, update `<NODE_BIN>`.
-   To change the time, edit `Hour` and `Minute`; for twice a day, turn `StartCalendarInterval` into an `<array>`
-   of two such `<dict>`s.
-
-   **If your coding tools run the npm install**, also add this line under the `PATH` line:
-
-   ```xml
-       <key>LEDGER_PATH</key><string><HOME>/.slm-gate/output/ledger.sqlite</string>
-   ```
-3. **Check it:** `plutil -lint ~/Library/LaunchAgents/com.zenithfoundry.slm-gate-dashboard.plist`, then
-   `scripts/dashboard-publish.sh --dry-run` from the repo.
-4. **Load it, then run it once now**, as yourself, without `sudo` (the agent belongs to your login session):
+2. **Install the agent** ("install" here means the scheduled job, not the npm package). A checkout runs on
+   **Node 26**, the major in its `.nvmrc`: `nvm use` picks it, and `pnpm install` should have run under it. The
+   script finds Node 26 itself (the current `node` if it is 26, else your newest nvm install of it), checks that the
+   database module loads under it, and writes that Node's folder into the agent, since launchd starts jobs with a
+   bare `PATH`. With no Node 26 it says so and how to get it. Run it from your main checkout, not a git worktree:
 
    ```bash
-   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.zenithfoundry.slm-gate-dashboard.plist
-   launchctl kickstart gui/$(id -u)/com.zenithfoundry.slm-gate-dashboard
-   tail ~/Library/Logs/slm-gate-dashboard-publish.log
+   # Your coding tools run this checkout's gate (pnpm run slm-gate): the job reads the checkout's .env.
+   scripts/dashboard-schedule.sh install
+
+   # Your coding tools run the npm install (its gate writes to ~/.slm-gate): name that ledger.
+   scripts/dashboard-schedule.sh install --ledger "$HOME/.slm-gate/output/ledger.sqlite"
    ```
 
-   The kickstart run is real: it publishes if the numbers changed.
+   It writes `~/Library/LaunchAgents/com.zenithfoundry.slm-gate-dashboard.plist` (an older one is kept as
+   `.backup-<date>`), checks it with `plutil -lint` and loads it, as you, without `sudo`. It never runs a publish.
+   `scripts/dashboard-schedule.sh print` shows the plist without installing it. To change the time, edit `Hour`
+   and `Minute` in the plist; to run it on one weekday only, add `<key>Weekday</key><integer>0</integer>` (0 is
+   Sunday) to the same `<dict>`; then `bootout` and `bootstrap` it again (or run `install` once more, which
+   overwrites your edit).
+3. **Check it:** `scripts/dashboard-publish.sh --dry-run` from the repo shows the commit it would push and
+   pushes nothing. `scripts/dashboard-schedule.sh status` shows whether the agent is loaded, its last exit code
+   and the end of its log.
+4. **Run it once now** (optional). This one is real: it publishes if the numbers changed.
+
+   ```bash
+   launchctl kickstart gui/$(id -u)/com.zenithfoundry.slm-gate-dashboard
+   tail ~/Library/Logs/slm-gate-dashboard-publish.log      # expect "published <sha>" or "numbers unchanged"
+   ```
 5. **Pushing unattended** needs an SSH key without a passphrase prompt. If your key has one, store it in the
    keychain (`ssh-add --apple-use-keychain ~/.ssh/<key>`, plus `UseKeychain yes` under `Host github.com` in
-   `~/.ssh/config`).
+   `~/.ssh/config`). `git ls-remote origin` must work from a fresh terminal without asking for anything; if it
+   does not, the job's first step fails with `could not fetch origin/main`.
 
-**Stop it:** `launchctl bootout gui/$(id -u)/com.zenithfoundry.slm-gate-dashboard`, then delete the plist. After
-editing the plist, `bootout` and `bootstrap` again.
+**Stop it:** `scripts/dashboard-schedule.sh uninstall`.
 
-**Linux:** a cron line does the same (cron skips runs missed while the machine was off):
+**Linux:** a cron line does the same (cron skips runs missed while the machine was off). Failures are in the
+log and in the exit code; there is no notification:
 
 ```bash
 0 21 * * * PATH=<NODE_BIN>:/usr/bin:/bin <REPO>/scripts/dashboard-publish.sh >> $HOME/slm-gate-dashboard-publish.log 2>&1
 ```
+
+**Updating.**
+
+- **npm install:** nothing to do. `npm update -g @zenithfoundry/slm-gate` changes no setting, command or file under
+  `~/.slm-gate`, and the npm package contains none of the dashboard job (no script, no agent), so there is nothing
+  to clean up.
+- **A checkout with the daily job from an earlier version:** `git pull` is enough. The agent that the earlier
+  docs described (same name, same script path, daily at 21:00) keeps working with the new script, and starts
+  reporting failures. Run `scripts/dashboard-schedule.sh install` once more to move it to the Node in `.nvmrc` and
+  drop a stale `LEDGER_PATH` line; the old plist is kept as `.backup-<date>`.
+- **Moving to another checkout or Node version:** run `install` from the new place; it replaces the agent. Remove
+  the old checkout only after that: the agent runs the script in the folder it was installed from.
 
 | Symptom | Cause and fix |
 | :--- | :--- |
@@ -264,9 +264,15 @@ editing the plist, `bootout` and `bootstrap` again.
 | `sudo: bootstrap: command not found` | The command is `launchctl bootstrap`, and it must run without `sudo`. |
 | `Could not find service … in domain for user gui` | `bootstrap` failed, so there is nothing to `kickstart`. |
 | `Operation not permitted` in the log | macOS folder protection; see setup step 1. |
-| `pnpm not found on PATH` in the log | `<NODE_BIN>` in the plist is wrong or outdated. |
-| `push rejected` in the log | `main` moved on GitHub; the next run retries, or run the script by hand. |
-| `dashboard:export failed: The model gate … writes your requests to …` | Your coding tools run another install (usually npm). Add the `LEDGER_PATH` line from setup step 2, then `bootout` and `bootstrap` again. |
+| `FAILED: pnpm not found on PATH` in the log | The agent's `PATH` is wrong or outdated. Run `scripts/dashboard-schedule.sh install` again from a shell where `pnpm -v` works. |
+| `Node 26 is needed … and was not found` (from `install`) | `nvm install 26` (or [nodejs.org](https://nodejs.org)), then `install` again. |
+| `the database module does not load under Node 26` (from `install`), or `NODE_MODULE_VERSION` in the log | The checkout's dependencies were installed under another Node. Run the `pnpm install` line the message prints, then `install` again. |
+| `… is a git worktree, which gets deleted` (from `install`) | Run `install` from your main checkout. |
+| `FAILED: could not fetch origin/main` | git cannot reach GitHub unattended: network, or an SSH key that needs a passphrase. See setup step 5. |
+| `FAILED: the push to origin/main failed` | `main` moved on GitHub since the fetch: run the script again by hand. Otherwise you cannot push to this repository (publish from your own fork). |
+| `FAILED: … The model gate … writes your requests to …` | Your coding tools run another install (usually npm). Run `scripts/dashboard-schedule.sh install --ledger <the path it names>`. |
+| `FAILED: No ledger at …` | `LEDGER_PATH` points at a file that does not exist. Same fix as the row above. |
+| `launchctl list` or `status` shows `last exit code = 1` | The last run failed. The log's last `FAILED:` line says why. |
 | The page shows far fewer requests than you made, or stops on one day | Same cause, with a gate too old to name its ledger. `slm-gate doctor` from the npm install names its ledger. |
 | `git pull` conflicts on `site/data.json` | You also committed a hand-made export. Keep either version; the next export replaces it. |
 | Changed the dashboard page itself | The timer never publishes `site/index.html`. Run `pnpm run dashboard:export`, commit `site/`, push. |

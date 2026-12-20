@@ -105,7 +105,9 @@ slm-gate restart                           # the background model gate picks up 
 npm uninstall -g @zenithfoundry/slm-gate   # ~/.slm-gate stays until you delete it
 ```
 
-After an upgrade, restart your coding tool too.
+After an upgrade, restart your coding tool too. The package holds no scheduled job: the daily dashboard publish
+runs from a git checkout only ([Analytics](../reference/analytics.md#automatic-daily-refresh-macos-free)), and an
+upgrade never touches it.
 
 ## Where settings come from
 
