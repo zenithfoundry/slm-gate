@@ -30,7 +30,9 @@ jest.unstable_mockModule('@modelcontextprotocol/sdk/client/index.js', () => ({
   Client: jest.fn().mockImplementation(() => ({
     connect: jest.fn<() => Promise<void>>().mockResolvedValue(),
     request: mockRequest,
-    getInstructions: () => 'Toolbox says hello.'
+    getInstructions: () => 'Toolbox says hello.',
+    getServerCapabilities: () => ({ tools: {} }),
+    setNotificationHandler: () => {}
   }))
 }));
 
@@ -73,12 +75,13 @@ describe('mcp-gate server (proxy mode)', () => {
 
     const result = await handler(req as any, {} as any);
 
-    // Every downstream request carries the gate's own timeout: the SDK default of 60 s failed any toolbox tool
-    // that runs longer, and only when called through the gate.
+    // Every downstream call has the gate's own time limit (SLM_TIMEOUT_MS), as a signal: the SDK default of 60 s failed
+    // any toolbox tool that runs longer, and only when called through the gate. The SDK's own timer is set past it
+    // (tests/mcp-gate/elicitation-pass-through.test.ts checks the limit end to end).
     expect(mockRequest).toHaveBeenCalledWith({
       method: "tools/call",
       params: req.params
-    }, CallToolResultSchema, { timeout: 90_000, resetTimeoutOnProgress: true });
+    }, CallToolResultSchema, { timeout: 2_147_483_647, resetTimeoutOnProgress: true, signal: expect.any(AbortSignal) });
 
     expect(conditionPrompt).toHaveBeenCalledWith({ text: originalText, task: 'test task', rootUri: undefined, toolName: 'get_skill', args: { task: 'test task' } });
 
@@ -127,6 +130,16 @@ describe('mcp-gate server (proxy mode)', () => {
       expect(result.content[1]).toEqual(image);
     });
 
+    it('keeps every text block as sent, names rewritten, when conditioning changes nothing', async () => {
+      const { server } = await createServer();
+      const first = { type: 'text', text: 'Next, call `mcp__toolbox__get_skill`.', annotations: { audience: ['user'] } };
+      const second = { type: 'text', text: 'second', _meta: { part: 2 } };
+      mockRequest.mockResolvedValueOnce({ content: [first, image, second] });
+      (conditionPrompt as jest.Mock<typeof conditionPrompt>).mockImplementationOnce(async ({ text }) => text);
+      const result = await call(server);
+      expect(result.content).toEqual([{ ...first, text: 'Next, call `mcp__slm-gate__get_skill`.' }, image, second]);
+    });
+
     it('returns a picture-only result untouched, without conditioning anything', async () => {
       const { server } = await createServer();
       const original = { content: [image] };
@@ -142,6 +155,14 @@ describe('mcp-gate server (proxy mode)', () => {
       expect(result.isError).toBe(true);
       expect(result.structuredContent).toEqual({ code: 42 });
       expect(result.content[0].text).toContain('boom');
+    });
+
+    it('returns the toolbox result exactly as it came when conditioning fails', async () => {
+      const { server } = await createServer();
+      const original = { content: [{ type: 'text', text: 'mcp__toolbox__get_skill said hello' }, { type: 'text', text: 'second' }], structuredContent: { ok: true } };
+      mockRequest.mockResolvedValueOnce(original);
+      (conditionPrompt as jest.Mock<typeof conditionPrompt>).mockRejectedValueOnce(new Error('database is locked'));
+      expect(await call(server)).toEqual(original);
     });
 
     it('passes on results as the MCP client parses them: no content, or extra fields', async () => {

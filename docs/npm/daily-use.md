@@ -48,7 +48,7 @@ until a second check, a minute later, finds it still there.
 | Command | Does |
 | :--- | :--- |
 | `slm-gate doctor` | The health check above |
-| `slm-gate config` | Prints every setting in effect (keys hidden) |
+| `slm-gate config` | Prints every setting in effect (keys hidden, and the values of the toolbox's own `DOWNSTREAM_MCP` headers and env) |
 | `slm-gate start`, `stop`, `restart` | Starts or stops the background model gate. `stop` lasts until `start`, `restart` or a reboot; coding tools pointed at the gate cannot reach their provider meanwhile. Run `restart` after changing a setting or upgrading. |
 | `slm-gate serve` | Runs the model gate in this terminal instead, to watch its log |
 | `slm-gate memory` | What the gate remembers of each conversation (below) |

@@ -9,11 +9,31 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
   ListToolsResultSchema,
-  CallToolResultSchema
+  CallToolResultSchema,
+  ClientCapabilitiesSchema,
+  ElicitationCompleteNotificationSchema,
+  ElicitRequestSchema,
+  ElicitResultSchema,
+  EmptyResultSchema,
+  ErrorCode,
+  ListRootsRequestSchema,
+  LoggingMessageNotificationSchema,
+  McpError,
+  ProgressNotificationSchema,
+  RootsListChangedNotificationSchema,
+  SetLevelRequestSchema,
+  ToolListChangedNotificationSchema,
+  type ClientCapabilities,
+  type JSONRPCMessage,
+  type MessageExtraInfo,
+  type ProgressNotification,
+  type ProgressToken,
+  type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 import type { Server as HttpServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -38,9 +58,9 @@ const FIND_EXISTING_ARGS = z.object({ query: z.string().trim().min(1) }).passthr
 const CONDITION_PROMPT_ARGS = z.object({ text: z.string(), task: z.string() }).passthrough();
 
 /** The JSON schema a tool advertises, from its zod definition. */
-function inputSchemaOf(schema: z.ZodObject<z.ZodRawShape, 'passthrough'>): { type: 'object'; properties?: Record<string, unknown>; required?: string[] } {
+function inputSchemaOf(schema: z.ZodObject<z.ZodRawShape, 'passthrough'>): Tool['inputSchema'] {
   const { $schema: _draft, ...json } = zodToJsonSchema(schema, { $refStrategy: 'none' });
-  return json as { type: 'object'; properties?: Record<string, unknown>; required?: string[] };
+  return json as Tool['inputSchema'];
 }
 
 /** The MCP error result for arguments that do not fit a tool's schema. */
@@ -60,79 +80,252 @@ const MCP_SESSION_STARTED_AT = new Date().toISOString();
 // Every downstream request: the SDK's default 60 s timeout failed any toolbox tool that runs longer, and only
 // when called through the gate. A tool that reports progress keeps its timer alive.
 const DOWNSTREAM_REQUEST_OPTIONS = { timeout: CONFIG.SLM_TIMEOUT_MS, resetTimeoutOnProgress: true };
+// How long a toolbox's question for the workspace folders may take, from the moment it asks (the editor may still
+// be finishing its handshake) to the editor's answer. An editor answers at once; past this the toolbox gets none.
+const ROOTS_TIMEOUT_MS = 10_000;
+// The longest timer Node allows (about 24.8 days): for a wait the gate does not limit itself. A question to the person
+// (elicitation) waits as long as the toolbox asking it does; the toolbox's own cancellation ends it.
+const LONGEST_TIMER_MS = 2_147_483_647;
+
+/** The gate's own tools in proxy mode. A toolbox tool of the same name is answered by the gate, so it is not listed. */
+const gateToolNames = () => ['expand_elision', 'ask_elision', ...(CONFIG.REPO_INDEX ? ['find_existing'] : [])];
+
+/** The names of every tool the toolbox serves, page after page. Stops at a page cursor it has already seen. */
+async function allToolNames(client: Client): Promise<string[]> {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const page = await client.request({ method: 'tools/list', params: cursor === undefined ? undefined : { cursor } }, ListToolsResultSchema, DOWNSTREAM_REQUEST_OPTIONS);
+    names.push(...page.tools.map(tool => tool.name));
+    if (cursor !== undefined) seen.add(cursor);
+    cursor = page.nextCursor;
+  } while (cursor !== undefined && !seen.has(cursor));
+  return names;
+}
+
+/**
+ * What the gate's client declares to the toolbox: the editor's own `roots` and `elicitation` support, exactly as the
+ * editor declared them, so the toolbox can ask which folders are open and put questions to the person. Nothing the
+ * editor did not declare. A toolbox reached over HTTP gets each only when its setting is on: folder paths and the
+ * person's answers are personal data.
+ *
+ * @param params.editor The editor's capabilities from its initialize message, if any
+ * @param params.http Whether the toolbox is reached over HTTP (DOWNSTREAM_MCP `url`)
+ * @param params.httpRoots DOWNSTREAM_HTTP_ROOTS
+ * @param params.httpElicitation DOWNSTREAM_HTTP_ELICITATION
+ */
+export function downstreamCapabilities(params: { editor?: ClientCapabilities; http: boolean; httpRoots: boolean; httpElicitation: boolean }): ClientCapabilities {
+  const { editor, http, httpRoots, httpElicitation } = params;
+  const capabilities: ClientCapabilities = {};
+  if (editor?.roots && (!http || httpRoots)) capabilities.roots = { ...editor.roots };
+  if (editor?.elicitation && (!http || httpElicitation)) capabilities.elicitation = { ...editor.elicitation };
+  return capabilities;
+}
+
+/**
+ * The time limit of one downstream tool call: `ms` without a sign of life. Progress from the toolbox starts it again
+ * (`stillAlive`), and it never runs out while `paused()` says the toolbox is waiting for the person to answer a
+ * question: that wait is the person's, and the toolbox limits it itself. Runs out with the same error as the MCP
+ * SDK's own request timeout.
+ */
+function callDeadline(params: { ms: number; paused: () => boolean }): { signal: AbortSignal; stillAlive: () => void; stop: () => void } {
+  const { ms, paused } = params;
+  const controller = new AbortController();
+  let timer: NodeJS.Timeout;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => (paused() ? arm() : controller.abort(new McpError(ErrorCode.RequestTimeout, 'Request timed out', { timeout: ms }))), ms);
+  };
+  arm();
+  return { signal: controller.signal, stillAlive: arm, stop: () => clearTimeout(timer) };
+}
 
 /**
  * @param options.notices Set-up problems from the start-up checks, passed to the AI in the instructions
+ * @param options.editorCapabilities What the editor declared in its initialize message; the toolbox is told the
+ *   parts it may use through the gate (downstreamCapabilities)
  */
-export async function createServer(options: { notices?: readonly { message: string; fix: string }[]; rootUri?: string } = {}) {
-  // The workspace root normally arrives in the client's initialize message (intercepted below); tests and
-  // embedders may pass it directly.
+export async function createServer(options: { notices?: readonly { message: string; fix: string }[]; rootUri?: string; editorCapabilities?: ClientCapabilities } = {}) {
+  // The workspace root, when the editor's initialize message carried one (serve() reads it); tests and embedders
+  // may pass it directly.
   let rootUri: string | undefined = options.rootUri;
   let downstreamClient: Client | undefined;
+  // The toolbox's client, connected again first if the toolbox stopped (set up below, in proxy mode).
+  let connectedToolbox: () => Promise<Client> = async () => { throw new Error('No downstream client'); };
   // Tools the connected toolbox serves. Learned at connect time and refreshed on every
   // tools/list, so any toolbox works without toolbox-specific configuration.
   let downstreamToolNames: string[] = [];
   // Standalone mode has no toolbox to describe, but still passes on set-up notices.
   let instructions = buildGateInstructions({ toolNames: [], notices: options.notices });
-
-  // We intercept initialize via transport.onmessage below to capture rootUri without breaking SDK logic.
+  // The server, once created below: the toolbox's questions for the editor (roots) are answered through it.
+  let server: Server | undefined;
+  // The editor accepts requests only after its handshake; a toolbox may ask as soon as it starts.
+  let editorInitialized: () => void = () => {};
+  const editorReady = new Promise<void>(resolve => { editorInitialized = resolve; });
+  // What the gate's client declares to the toolbox (downstreamCapabilities).
+  let toolboxCapabilities: ClientCapabilities = {};
+  // Questions from the toolbox now waiting for the person's answer; no tool call runs out of time meanwhile, and each
+  // call's time limit starts again once a question is answered (callDeadline's stillAlive, one per call in flight).
+  let questionsWaiting = 0;
+  const callsInFlight = new Set<() => void>();
+  // Tool calls in flight whose editor asked for progress, by the editor's own progress token (which the toolbox gets
+  // unchanged): each passes the toolbox's progress on to the editor and keeps its call alive.
+  const progressing = new Map<ProgressToken, (notification: ProgressNotification) => void>();
+  /** Resolves once the editor's handshake is done; rejects when the toolbox's request is cancelled first. */
+  const editorReadyFor = (signal: AbortSignal) => Promise.race([
+    editorReady,
+    new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })),
+  ]);
 
   if (CONFIG.DOWNSTREAM_MCP) {
     // Proxy mode. Connect to the toolbox BEFORE creating our server: the instructions we
     // hand the editor are fixed at construction and are built from what the toolbox reports.
-    downstreamClient = new Client(
+    toolboxCapabilities = downstreamCapabilities({
+      editor: options.editorCapabilities,
+      http: 'url' in CONFIG.DOWNSTREAM_MCP,
+      httpRoots: CONFIG.DOWNSTREAM_HTTP_ROOTS,
+      httpElicitation: CONFIG.DOWNSTREAM_HTTP_ELICITATION,
+    });
+    const client = new Client(
       { name: "mcp-gate-proxy", version: "1.0.0" },
-      { capabilities: {} }
+      { capabilities: toolboxCapabilities }
     );
-    
-    let transport;
-    if ('command' in CONFIG.DOWNSTREAM_MCP) {
-      transport = new StdioClientTransport({
-        command: CONFIG.DOWNSTREAM_MCP.command,
-        args: CONFIG.DOWNSTREAM_MCP.args || [],
+    downstreamClient = client;
+    // The toolbox's progress, under the editor's own token. The gate's handler replaces the SDK's, which would drop
+    // the last notice when it arrives together with the result (the SDK forgets a request's progress as soon as its
+    // response arrives, before it handles a notice read just before it).
+    client.setNotificationHandler(ProgressNotificationSchema, notification => progressing.get(notification.params.progressToken)?.(notification));
+    if (toolboxCapabilities.roots) {
+      // The toolbox asks which folders the editor has open: the editor answers, unchanged. A slow or failing editor
+      // gives an empty list, never a guess.
+      client.setRequestHandler(ListRootsRequestSchema, async (request, extra) => {
+        try {
+          await editorReadyFor(AbortSignal.any([extra.signal, AbortSignal.timeout(ROOTS_TIMEOUT_MS)]));
+          if (!server) throw new Error('the gate server is not running');
+          // The question gets the SDK's own timeout, not a timeout signal: the SDK never lets go of a signal it is
+          // given, and one that fires later would cancel the finished request at the editor.
+          return await server.listRoots(request.params, { signal: extra.signal, timeout: ROOTS_TIMEOUT_MS });
+        } catch (err) {
+          log.warn('mcp-gate', 'the editor did not list its workspace folders; the toolbox gets none', { error: err });
+          return { roots: [] };
+        }
+      });
+    }
+    if (toolboxCapabilities.elicitation) {
+      // A question from the toolbox for the person in the editor: passed on and answered by the editor, unchanged
+      // (accept with the answers, decline or cancel). The gate never answers it and never logs the answers. It waits
+      // as long as the toolbox does: the toolbox's cancellation ends it.
+      client.setRequestHandler(ElicitRequestSchema, async (request, extra) => {
+        questionsWaiting++;
+        try {
+          await editorReadyFor(extra.signal);
+          if (!server) throw new McpError(ErrorCode.InternalError, 'the gate server is not running');
+          return await server.request({ method: 'elicitation/create', params: request.params }, ElicitResultSchema, { signal: extra.signal, timeout: LONGEST_TIMER_MS });
+        } finally {
+          questionsWaiting--;
+          for (const stillAlive of callsInFlight) stillAlive();
+        }
+      });
+    }
+
+    const downstream = CONFIG.DOWNSTREAM_MCP;
+    /** A new connection to the toolbox: a new child process, or a new HTTP session. */
+    const newTransport = () => 'command' in downstream
+      ? new StdioClientTransport({
+        command: downstream.command,
+        args: downstream.args || [],
         // The toolbox gets the environment it would have without slm-gate: none of slm-gate's settings (the
         // provider keys, the client token, CLOUD_API_KEY and the Langfuse keys included), and its own
         // DOWNSTREAM_MCP env on top. slm-gate and a toolbox never see each other's settings.
         // process.env's values are typed `string | undefined`; what is set is a string.
-        env: { ...withoutSlmGateSettings(process.env), ...(CONFIG.DOWNSTREAM_MCP.env || {}) } as Record<string, string>,
-      });
-    } else {
-      transport = new StreamableHTTPClientTransport(new URL(CONFIG.DOWNSTREAM_MCP.url));
-    }
+        env: { ...withoutSlmGateSettings(process.env), ...(downstream.env || {}) } as Record<string, string>,
+      })
+      // The toolbox's own headers (DOWNSTREAM_MCP `headers`, an access token for one) go with every request.
+      : new StreamableHTTPClientTransport(new URL(downstream.url), { requestInit: { headers: downstream.headers } });
 
-    if (transport) {
-      await downstreamClient.connect(transport);
-      const { tools } = await downstreamClient.request({ method: "tools/list" }, ListToolsResultSchema, DOWNSTREAM_REQUEST_OPTIONS);
-      downstreamToolNames = (tools || []).map(t => t.name);
-      instructions = buildGateInstructions({
-        toolNames: downstreamToolNames,
-        downstreamInstructions: downstreamClient.getInstructions(),
-        notices: options.notices,
-      });
-    }
+    // A toolbox that stops (it crashed or exited, or sent a message too large to read) is started again on the next
+    // request, and requests that arrive meanwhile wait for that one start. A call it was running fails.
+    let restarting: Promise<void> | undefined;
+    connectedToolbox = async () => {
+      // The SDK sets client.transport as soon as connect() starts, before the handshake: a start under way comes first.
+      if (!restarting && !client.transport) restarting = client.connect(newTransport()).finally(() => { restarting = undefined; });
+      if (restarting) await restarting;
+      return client;
+    };
+    client.onclose = () => log.warn('mcp-gate', 'the toolbox stopped; it is started again on the next request');
+    client.onerror = err => log.warn('mcp-gate', 'the toolbox connection reported an error', { error: err });
+
+    await client.connect(newTransport());
+    downstreamToolNames = (await allToolNames(client)).filter(name => !gateToolNames().includes(name));
+    instructions = buildGateInstructions({
+      toolNames: downstreamToolNames,
+      downstreamInstructions: client.getInstructions(),
+      notices: options.notices,
+    });
   }
 
-  const server = new Server(
+  // What the toolbox serves, from its handshake: the gate offers the editor the same tool list changes and logging.
+  const toolboxServes = downstreamClient?.getServerCapabilities();
+  server = new Server(
     {
       name: "small-language-model-gate",
       version: "1.0.0",
     },
     {
       capabilities: {
-        tools: {},
+        tools: toolboxServes?.tools?.listChanged ? { listChanged: true } : {},
+        ...(toolboxServes?.logging ? { logging: {} } : {}),
       },
       instructions,
     }
   );
+  server.oninitialized = () => editorInitialized();
+  // The toolbox's tool list changed: tell the editor, which then lists the tools again (and the gate learns the names).
+  if (downstreamClient && toolboxServes?.tools?.listChanged) {
+    const editor = server;
+    downstreamClient.setNotificationHandler(ToolListChangedNotificationSchema, () =>
+      editor.sendToolListChanged().catch(err => log.warn('mcp-gate', 'could not tell the editor the tool list changed', { error: err })));
+  }
+  // The toolbox's log messages: the editor sets the level and the toolbox sends what passes it, both unchanged. The
+  // SDK's own level filter is replaced, so the toolbox alone decides what is sent.
+  if (downstreamClient && toolboxServes?.logging) {
+    const toolbox = downstreamClient;
+    const editor = server;
+    server.setRequestHandler(SetLevelRequestSchema, async request =>
+      (await connectedToolbox()).request({ method: 'logging/setLevel', params: request.params }, EmptyResultSchema, DOWNSTREAM_REQUEST_OPTIONS));
+    toolbox.setNotificationHandler(LoggingMessageNotificationSchema, notification =>
+      editor.notification(notification).catch(err => log.warn('mcp-gate', 'could not pass on a toolbox log message', { error: err })));
+  }
+  // The editor's open folders changed: tell the toolbox, which then asks for them again.
+  if (downstreamClient && toolboxCapabilities.roots?.listChanged) {
+    const client = downstreamClient;
+    server.setNotificationHandler(RootsListChangedNotificationSchema, () =>
+      client.sendRootsListChanged().catch(err => log.warn('mcp-gate', 'could not tell the toolbox the workspace folders changed', { error: err })));
+  }
+  // A question answered outside the editor (URL mode) is done: the toolbox tells the editor, through the gate.
+  if (downstreamClient && toolboxCapabilities.elicitation?.url) {
+    const editor = server;
+    downstreamClient.setNotificationHandler(ElicitationCompleteNotificationSchema, notification =>
+      editor.notification(notification).catch(err => log.warn('mcp-gate', 'could not pass on a finished question to the editor', { error: err })));
+  }
 
   if (CONFIG.DOWNSTREAM_MCP) {
-    server.setRequestHandler(ListToolsRequestSchema, async () => {
-      let tools: any[] = [];
-      if (downstreamClient) {
-        const res = await downstreamClient.request({ method: "tools/list" }, ListToolsResultSchema, DOWNSTREAM_REQUEST_OPTIONS);
-        tools = res.tools || [];
-        downstreamToolNames = tools.map(t => t.name);
-      }
+    // The toolbox's list, page by page as the editor asks (its cursor, nextCursor and _meta unchanged), with the gate's
+    // own tools added to the first page.
+    server.setRequestHandler(ListToolsRequestSchema, async request => {
+      if (!downstreamClient) return { tools: [] };
+      const page = await (await connectedToolbox()).request({ method: "tools/list", params: request.params }, ListToolsResultSchema, DOWNSTREAM_REQUEST_OPTIONS);
+      const own = gateToolNames();
+      const tools: Tool[] = page.tools.filter(tool => {
+        if (!own.includes(tool.name)) return true;
+        log.warn('mcp-gate', "the toolbox serves a tool with the name of one of the gate's own; the gate's own is listed and answers", { tool: tool.name });
+        return false;
+      });
+      const names = tools.map(t => t.name);
+      const firstPage = request.params?.cursor === undefined;
+      downstreamToolNames = firstPage ? names : [...new Set([...downstreamToolNames, ...names])];
+      if (!firstPage) return { ...page, tools };
 
       // Advertise expand_elision
       tools.push({
@@ -154,20 +347,20 @@ export async function createServer(options: { notices?: readonly { message: stri
         description: "Ask a question about elided text; a local model answers from the full original in a few sentences instead of a 2,000-token page. If it is not found, use expand_elision.",
         inputSchema: inputSchemaOf(ASK_ELISION_ARGS),
       });
-      return { tools };
+      return { ...page, tools };
     });
 
     // Every call is counted as in flight (src/models/busy.ts), so a shutdown lets it finish first.
-    server.setRequestHandler(CallToolRequestSchema, request => asRequest(async () => {
+    server.setRequestHandler(CallToolRequestSchema, (request, extra) => asRequest(async () => {
       const name = request.params.name;
       const args = request.params.arguments;
       const task = typeof args?.task === 'string' ? args.task : 'Unknown task';
 
-      if (name === "find_existing") {
+      // find_existing is the gate's only while the repository index is on; otherwise a toolbox tool of that name answers.
+      if (name === "find_existing" && CONFIG.REPO_INDEX) {
         const parsedArgs = FIND_EXISTING_ARGS.safeParse(args ?? {});
         if (!parsedArgs.success) return invalidArguments('find_existing', parsedArgs.error);
         const { query } = parsedArgs.data;
-        if (!CONFIG.REPO_INDEX) throw new Error("find_existing is off (set REPO_INDEX=on)");
         if (!rootUri) throw new Error("find_existing needs a workspace root; the editor sent none");
         const { fileURLToPath } = await import('node:url');
         const { findExisting, refreshRepoIndex } = await import('../index/repo-index.js');
@@ -215,10 +408,17 @@ export async function createServer(options: { notices?: readonly { message: stri
           const slm = new SLM();
           let hit: { answer: string; lines: [number, number] | null; startLine: number } | null = null;
           let checked = 0;
-          for (const chunk of chunks) {
-            checked++;
-            const res = await answerFromText({ slm, question, text: chunk.text, context: memoryText });
-            if (res.found && res.answer.trim()) { hit = { answer: res.answer, lines: res.lines, startLine: chunk.startLine }; break; }
+          try {
+            for (const chunk of chunks) {
+              checked++;
+              const res = await answerFromText({ slm, question, text: chunk.text, context: memoryText });
+              if (res.found && res.answer.trim()) { hit = { answer: res.answer, lines: res.lines, startLine: chunk.startLine }; break; }
+            }
+          } catch (err) {
+            // The local model failed: a tool error that points at the original, as before no row and nothing cached.
+            log.warn('mcp-gate', 'ask_elision: the local model could not answer', { error: err });
+            const reason = err instanceof Error ? err.message : String(err);
+            return { isError: true, content: [{ type: "text", text: `The local model could not answer (${reason}). Use expand_elision with this id and range {"startLine": 0, "endLine": ${lineCount - 1}} to read the original.` }] };
           }
           text = hit
             ? hit.answer.trim().slice(0, ASK_MAX_ANSWER_CHARS) + (hit.lines ? ` (original lines ${hit.startLine + hit.lines[0]}-${hit.startLine + hit.lines[1]})` : '')
@@ -274,7 +474,7 @@ export async function createServer(options: { notices?: readonly { message: stri
 
           if (downstreamClient && ['read_file', 'view_file'].some(t => record.tool_name.includes(t))) {
              try {
-                const result = await downstreamClient.request({
+                const result = await (await connectedToolbox()).request({
                   method: "tools/call",
                   params: { name: record.tool_name, arguments: JSON.parse(record.args) }
                 }, CallToolResultSchema, DOWNSTREAM_REQUEST_OPTIONS);
@@ -348,12 +548,30 @@ export async function createServer(options: { notices?: readonly { message: stri
 
       if (!downstreamClient) throw new Error("No downstream client");
       
-      // Pass request unchanged downstream
-      const result = await downstreamClient.request({
-        method: "tools/call",
-        params: request.params
-      }, CallToolResultSchema, DOWNSTREAM_REQUEST_OPTIONS);
-      
+      // Pass request unchanged downstream, the editor's progress token included. The call's own time limit starts again
+      // on the toolbox's progress and does not run out while the toolbox waits for the person to answer one of its
+      // questions (callDeadline); the SDK's timer is set past it.
+      const deadline = callDeadline({ ms: CONFIG.SLM_TIMEOUT_MS, paused: () => questionsWaiting > 0 });
+      callsInFlight.add(deadline.stillAlive);
+      const editorToken = extra._meta?.progressToken;
+      if (editorToken !== undefined) {
+        progressing.set(editorToken, notification => {
+          deadline.stillAlive();
+          extra.sendNotification(notification).catch(err => log.warn('mcp-gate', 'could not pass on the toolbox\'s progress', { error: err }));
+        });
+      }
+      let result;
+      try {
+        result = await (await connectedToolbox()).request({
+          method: "tools/call",
+          params: request.params
+        }, CallToolResultSchema, { ...DOWNSTREAM_REQUEST_OPTIONS, timeout: LONGEST_TIMER_MS, signal: deadline.signal });
+      } finally {
+        deadline.stop();
+        callsInFlight.delete(deadline.stillAlive);
+        if (editorToken !== undefined) progressing.delete(editorToken);
+      }
+
       // Only the text is conditioned, and once per call: conditionPrompt also grounds, resolves and records.
       // Everything else — pictures and other blocks, the error flag, structured data — goes back as the
       // toolbox sent it, so any toolbox works unchanged.
@@ -361,7 +579,20 @@ export async function createServer(options: { notices?: readonly { message: stri
       const textBlocks = result.content.filter((block): block is Extract<Block, { type: 'text' }> => block.type === 'text');
       if (textBlocks.length === 0) return result;
 
-      const conditioned = await conditionPrompt({ text: textBlocks.map(block => block.text).join('\n\n'), task, rootUri, toolName: name, args });
+      const joined = textBlocks.map(block => block.text).join('\n\n');
+      let conditioned;
+      try {
+        conditioned = await conditionPrompt({ text: joined, task, rootUri, toolName: name, args });
+      } catch (err) {
+        // Conditioning failed (the local model or the ledger, say): the toolbox's result goes back exactly as it came.
+        log.warn('mcp-gate', 'conditioning failed; the toolbox result goes back unchanged', { tool: name, error: err });
+        return result;
+      }
+      // Conditioning changed nothing: every text block stays as the toolbox sent it (its own annotations and _meta
+      // included), with only the toolbox's tool names rewritten in each.
+      if (conditioned === joined) {
+        return { ...result, content: result.content.map((block): Block => block.type === 'text' ? { ...block, text: rewriteToolReferences(block.text, downstreamToolNames) } : block) };
+      }
       // The conditioned text takes the first text block's place; later text blocks are part of it.
       const content = result.content.flatMap((block): Block[] => {
         if (block === textBlocks[0]) return [{ ...block, text: rewriteToolReferences(conditioned, downstreamToolNames) }];
@@ -398,70 +629,105 @@ export async function createServer(options: { notices?: readonly { message: stri
     }));
   }
 
-  /** Resolves once serving; in HTTP mode with the listening servers (tests close them), else with none. */
-  const start = async (): Promise<HttpServer[]> => {
-    const sinks = ['sqlite'];
-    if (CONFIG.LANGFUSE_PUBLIC_KEY && CONFIG.LANGFUSE_SECRET_KEY && CONFIG.LANGFUSE_HOST) {
-      sinks.push('langfuse');
-    }
-    const sinksStr = `sinks: [${sinks.join(', ')}]`;
+  return { server };
+}
 
-    if (CONFIG.MCP_GATE_TRANSPORT === 'stdio') {
-      const originalStdoutWrite = process.stdout.write.bind(process.stdout);
-      process.stdout.write = process.stderr.write.bind(process.stderr) as any;
-      
-      log.info('mcp-gate', `Stdio server starting. ${sinksStr}`);
-      
-      const transport = new StdioServerTransport();
-      
-      const origStart = transport.start.bind(transport);
-      transport.start = async () => {
-        const origOnmessage = transport.onmessage;
-        if (origOnmessage) {
-          transport.onmessage = (message: any) => {
-            if (message?.method === 'initialize') {
-              const rootsCap = message.params?.capabilities?.roots;
-              // Check if roots is passed directly in capabilities (older clients)
-              if (Array.isArray(rootsCap) && rootsCap.length > 0 && rootsCap[0]?.uri) {
-                rootUri = rootsCap[0].uri;
-              } else if (message.params?.rootUri) {
-                // Fallback for non-compliant clients passing top-level rootUri
-                rootUri = message.params.rootUri;
-              }
-              log.info('mcp-gate', 'workspace root received', { rootUri: rootUri || 'none' });
-            }
-            origOnmessage(message);
-          };
-        }
-        await origStart();
-      };
-      
-      await server.connect(transport);
+/**
+ * The workspace root from a non-standard initialize message: a `roots` array inside `capabilities` (older clients;
+ * the MCP SDK now refuses that initialize), or a top-level `rootUri`. Standard editors send neither.
+ */
+export function legacyRootUri(params: unknown): string | undefined {
+  const hello = params as { capabilities?: { roots?: unknown }; rootUri?: unknown } | undefined;
+  const rootsCap = hello?.capabilities?.roots;
+  if (Array.isArray(rootsCap) && rootsCap.length > 0 && typeof rootsCap[0]?.uri === 'string') return rootsCap[0].uri;
+  return typeof hello?.rootUri === 'string' && hello.rootUri ? hello.rootUri : undefined;
+}
 
-      process.stdout.write = originalStdoutWrite;
-      return [];
-    } else {
-      const { randomUUID } = await import('node:crypto');
-      const transport = new StreamableHTTPServerTransport({
-        sessionIdGenerator: () => randomUUID()
-      });
-      await server.connect(transport);
+/**
+ * Holds every message the editor sends until its `initialize` has arrived. The toolbox is connected only then, so the
+ * gate knows what the editor supports before it connects; `handOver` gives the transport to the server and delivers
+ * the held messages in order.
+ */
+function holdUntilInitialize(transport: Transport): { initialize: Promise<unknown>; handOver: (server: Server) => Promise<void> } {
+  const held: { message: JSONRPCMessage; extra?: MessageExtraInfo }[] = [];
+  let received: (params: unknown) => void = () => {};
+  const initialize = new Promise<unknown>(resolve => { received = resolve; });
+  transport.onmessage = (message, extra) => {
+    held.push({ message, extra });
+    if ('method' in message && message.method === 'initialize') received(message.params);
+  };
+  return {
+    initialize,
+    handOver: async server => {
+      // Started already, to read the initialize; Server.connect() starts its transport again, which would throw.
+      transport.start = async () => {};
+      // connect() keeps a previous onmessage and calls it first on every message: drop the holder.
+      transport.onmessage = undefined;
+      const connected = server.connect(transport);
+      // The server's own onmessage, set by connect() before it returns (re-read: TypeScript still sees `undefined`).
+      const deliver = (transport as Transport).onmessage;
+      for (const { message, extra } of held.splice(0)) deliver?.(message, extra);
+      await connected;
+    },
+  };
+}
 
-      // This server's tools can read and patch files: only programs on this computer may call them.
-      return listenOnThisComputer({
-        handler: (req, res) => {
-          if (!isLocalRequest(req.headers)) {
-            res.writeHead(403, { 'content-type': 'application/json' });
-            res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'slm-gate only accepts requests from programs on this computer' }, id: null }));
-            return;
-          }
-          transport.handleRequest(req, res);
-        },
-        port: CONFIG.MCP_GATE_PORT,
-        onListening: () => log.info('mcp-gate', `HTTP Streamable server running on port ${CONFIG.MCP_GATE_PORT}, for programs on this computer only. ${sinksStr}`),
-      });
-    }
+/**
+ * Serves the editor over stdio or HTTP (MCP_GATE_TRANSPORT): waits for the editor's initialize message, then creates
+ * the server (connecting the toolbox, if any) and answers it.
+ *
+ * @param options.notices Set-up problems from the start-up checks, passed to the AI in the instructions
+ * @returns `listening`: the HTTP servers (tests close them), none for stdio. `ready`: settles once the editor's
+ *   initialize has been handed to the server; rejects when the server cannot be created (the toolbox did not start).
+ */
+export async function serve(options: { notices?: readonly { message: string; fix: string }[] } = {}): Promise<{ listening: HttpServer[]; ready: Promise<void> }> {
+  const sinks = ['sqlite'];
+  if (CONFIG.LANGFUSE_PUBLIC_KEY && CONFIG.LANGFUSE_SECRET_KEY && CONFIG.LANGFUSE_HOST) {
+    sinks.push('langfuse');
+  }
+  const sinksStr = `sinks: [${sinks.join(', ')}]`;
+
+  const answer = async (transport: Transport, hold: ReturnType<typeof holdUntilInitialize>, beforeHandOver = () => {}) => {
+    const params = await hold.initialize;
+    const rootUri = legacyRootUri(params);
+    log.info('mcp-gate', 'workspace root received', { rootUri: rootUri || 'none' });
+    // What the editor supports, as the SDK reads it; an initialize it refuses gets its error from the server.
+    const editorCapabilities = ClientCapabilitiesSchema.safeParse((params as { capabilities?: unknown } | undefined)?.capabilities).data;
+    const { server } = await createServer({ notices: options.notices, rootUri, editorCapabilities });
+    beforeHandOver();
+    await hold.handOver(server);
   };
 
-  return { server, start };
+  if (CONFIG.MCP_GATE_TRANSPORT === 'stdio') {
+    // stdout carries the protocol: anything printed while the server starts goes to stderr instead.
+    const originalStdoutWrite = process.stdout.write.bind(process.stdout);
+    process.stdout.write = process.stderr.write.bind(process.stderr) as typeof process.stdout.write;
+    log.info('mcp-gate', `Stdio server starting. ${sinksStr}`);
+    const transport = new StdioServerTransport();
+    const hold = holdUntilInitialize(transport);
+    await transport.start();
+    await answer(transport, hold, () => { process.stdout.write = originalStdoutWrite; });
+    return { listening: [], ready: Promise.resolve() };
+  }
+
+  const { randomUUID } = await import('node:crypto');
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: () => randomUUID()
+  });
+  const hold = holdUntilInitialize(transport);
+  await transport.start();
+  // This server's tools can read and patch files: only programs on this computer may call them.
+  const listening = await listenOnThisComputer({
+    handler: (req, res) => {
+      if (!isLocalRequest(req.headers)) {
+        res.writeHead(403, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32000, message: 'slm-gate only accepts requests from programs on this computer' }, id: null }));
+        return;
+      }
+      transport.handleRequest(req, res);
+    },
+    port: CONFIG.MCP_GATE_PORT,
+    onListening: () => log.info('mcp-gate', `HTTP Streamable server running on port ${CONFIG.MCP_GATE_PORT}, for programs on this computer only. ${sinksStr}`),
+  });
+  return { listening, ready: answer(transport, hold) };
 }

@@ -98,6 +98,8 @@ never in event rows, Langfuse or logs. `slm-gate memory` shows it ([Daily use](.
 | :--- | :--- | :--- | :--- |
 | `MCP_GATE_TRANSPORT` | `stdio` | How your coding tool connects to the MCP gate: `stdio` (the tool starts it) or `http` (then on `MCP_GATE_PORT`, started with `slm-gate serve --layer mcp --transport http`). | Your client connects by web address ([generic HTTP](../../configs/generic-http/README.md)). |
 | `MCP_GATE_PORT` | `8788` | The port for `http`. | The port is taken. |
+| `DOWNSTREAM_HTTP_ROOTS` | `off` | Lets a toolbox reached over HTTP (`DOWNSTREAM_MCP` with `url`) ask which folders your editor has open. Folder paths are personal data, so it is off; a toolbox started as a command may always ask. See [what the MCP gate passes through](mcp-pass-through.md). | You trust that HTTP toolbox with your folder paths and it needs them. |
+| `DOWNSTREAM_HTTP_ELICITATION` | `off` | Lets a toolbox reached over HTTP ask you questions in your editor (MCP elicitation), for example to approve a step, and read your answers. A toolbox started as a command may always ask. | You trust that HTTP toolbox with your answers and it needs to ask. |
 | `REPO_INDEX` | `off` | A small index of the functions, classes and types your repository defines, kept in the ledger and refreshed by file time, with no model. It powers the `find_existing` tool, lets open decisions be answered from the code the question names, and adds an "Existing code that may already cover this" list to conditioned skills. | The proven and toolbox profiles set `on`. |
 
 ### Shrinking tool output

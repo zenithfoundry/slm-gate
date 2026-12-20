@@ -73,6 +73,8 @@ jest.unstable_mockModule('@modelcontextprotocol/sdk/client/index.js', () => ({
     connect: jest.fn<() => Promise<void>>().mockResolvedValue(),
     request: toolboxRequest,
     getInstructions: () => 'Toolbox says hello.',
+    getServerCapabilities: () => ({ tools: {} }),
+    setNotificationHandler: () => {},
   })),
 }));
 

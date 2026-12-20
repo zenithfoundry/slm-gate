@@ -1,0 +1,336 @@
+[
+  {
+    "ts": "<ts>",
+    "layer": "mcp",
+    "request_id": "cond_<uuid>",
+    "session_id": null,
+    "skill": null,
+    "route": "condition",
+    "is_local_call": 1,
+    "slm_model": "test-model",
+    "api_model": "claude-sonnet-4-5",
+    "in_tok": 4,
+    "out_tok": 4,
+    "api_in_tok": 0,
+    "api_out_tok": 0,
+    "cost_usd": 0,
+    "slm_latency_s": "<s>",
+    "api_latency_s": 0,
+    "verifier_flags": null,
+    "quality_score": null,
+    "slm_gate": "on",
+    "meta": {
+      "fidelity": {
+        "mode": "small",
+        "deterministic": 1,
+        "recall": null,
+        "lost": [],
+        "runs": 0,
+        "runsChecked": 0,
+        "runsKept": 0,
+        "runsSkippedBudget": 0,
+        "errors": [],
+        "learnedProtected": 0,
+        "learnedNew": 0,
+        "elapsedMs": "<ms>"
+      },
+      "memory": {
+        "match": "none"
+      },
+      "resolver": {
+        "context_tok_est": 4,
+        "skill_tok_est": 4,
+        "trimmed": 0,
+        "questions": 0,
+        "stale_decisions": []
+      }
+    },
+    "provider": "claude",
+    "agent": "claude-code",
+    "environment": "test"
+  },
+  {
+    "ts": "<ts>",
+    "layer": "mcp",
+    "request_id": "cond_<uuid>",
+    "session_id": null,
+    "skill": null,
+    "route": "condition",
+    "is_local_call": 1,
+    "slm_model": "test-model",
+    "api_model": "claude-sonnet-4-5",
+    "in_tok": 9,
+    "out_tok": 9,
+    "api_in_tok": 0,
+    "api_out_tok": 0,
+    "cost_usd": 0,
+    "slm_latency_s": "<s>",
+    "api_latency_s": 0,
+    "verifier_flags": null,
+    "quality_score": null,
+    "slm_gate": "on",
+    "meta": {
+      "fidelity": {
+        "mode": "small",
+        "deterministic": 1,
+        "recall": null,
+        "lost": [],
+        "runs": 0,
+        "runsChecked": 0,
+        "runsKept": 0,
+        "runsSkippedBudget": 0,
+        "errors": [],
+        "learnedProtected": 0,
+        "learnedNew": 0,
+        "elapsedMs": "<ms>"
+      },
+      "memory": {
+        "match": "none"
+      },
+      "resolver": {
+        "context_tok_est": 10,
+        "skill_tok_est": 10,
+        "trimmed": 0,
+        "questions": 0,
+        "stale_decisions": []
+      }
+    },
+    "provider": "claude",
+    "agent": "claude-code",
+    "environment": "test"
+  },
+  {
+    "ts": "<ts>",
+    "layer": "mcp",
+    "request_id": "cond_<uuid>",
+    "session_id": null,
+    "skill": null,
+    "route": "condition",
+    "is_local_call": 1,
+    "slm_model": "test-model",
+    "api_model": "claude-sonnet-4-5",
+    "in_tok": 7,
+    "out_tok": 7,
+    "api_in_tok": 0,
+    "api_out_tok": 0,
+    "cost_usd": 0,
+    "slm_latency_s": "<s>",
+    "api_latency_s": 0,
+    "verifier_flags": null,
+    "quality_score": null,
+    "slm_gate": "on",
+    "meta": {
+      "fidelity": {
+        "mode": "small",
+        "deterministic": 1,
+        "recall": null,
+        "lost": [],
+        "runs": 0,
+        "runsChecked": 0,
+        "runsKept": 0,
+        "runsSkippedBudget": 0,
+        "errors": [],
+        "learnedProtected": 0,
+        "learnedNew": 0,
+        "elapsedMs": "<ms>"
+      },
+      "memory": {
+        "match": "none"
+      },
+      "resolver": {
+        "context_tok_est": 8,
+        "skill_tok_est": 8,
+        "trimmed": 0,
+        "questions": 0,
+        "stale_decisions": []
+      }
+    },
+    "provider": "claude",
+    "agent": "claude-code",
+    "environment": "test"
+  },
+  {
+    "ts": "<ts>",
+    "layer": "mcp",
+    "request_id": "cond_<uuid>",
+    "session_id": null,
+    "skill": null,
+    "route": "condition",
+    "is_local_call": 1,
+    "slm_model": "test-model",
+    "api_model": "claude-sonnet-4-5",
+    "in_tok": 2628,
+    "out_tok": 687,
+    "api_in_tok": 0,
+    "api_out_tok": 0,
+    "cost_usd": 0,
+    "slm_latency_s": "<s>",
+    "api_latency_s": 0,
+    "verifier_flags": null,
+    "quality_score": null,
+    "slm_gate": "on",
+    "meta": {
+      "fidelity": {
+        "mode": "verbatim",
+        "deterministic": 1,
+        "recall": null,
+        "lost": [],
+        "runs": 0,
+        "runsChecked": 0,
+        "runsKept": 0,
+        "runsSkippedBudget": 0,
+        "errors": [],
+        "learnedProtected": 0,
+        "learnedNew": 0,
+        "elapsedMs": "<ms>"
+      },
+      "memory": {
+        "match": "none"
+      },
+      "resolver": {
+        "context_tok_est": 2628,
+        "skill_tok_est": 2628,
+        "trimmed": 0,
+        "questions": 0,
+        "stale_decisions": []
+      }
+    },
+    "provider": "claude",
+    "agent": "claude-code",
+    "environment": "test"
+  },
+  {
+    "ts": "<ts>",
+    "layer": "mcp",
+    "request_id": "fb_<uuid>",
+    "session_id": null,
+    "skill": null,
+    "route": "feedback",
+    "is_local_call": 0,
+    "slm_model": null,
+    "api_model": "claude-sonnet-4-5",
+    "in_tok": 0,
+    "out_tok": 128,
+    "api_in_tok": 0,
+    "api_out_tok": 0,
+    "cost_usd": 0,
+    "slm_latency_s": 0,
+    "api_latency_s": 0,
+    "verifier_flags": null,
+    "quality_score": null,
+    "slm_gate": "on",
+    "meta": {
+      "type": "distill_feedback",
+      "elision_id": "<elision>",
+      "action": "expand",
+      "page": {
+        "start": 50,
+        "end": 59,
+        "next": null
+      }
+    },
+    "provider": "claude",
+    "agent": "claude-code",
+    "environment": "test"
+  },
+  {
+    "ts": "<ts>",
+    "layer": "mcp",
+    "request_id": "ask_<uuid>",
+    "session_id": null,
+    "skill": null,
+    "route": "condition",
+    "is_local_call": 1,
+    "slm_model": "test-model",
+    "api_model": "claude-sonnet-4-5",
+    "in_tok": 2000,
+    "out_tok": 10,
+    "api_in_tok": 0,
+    "api_out_tok": 0,
+    "cost_usd": 0,
+    "slm_latency_s": "<s>",
+    "api_latency_s": 0,
+    "verifier_flags": null,
+    "quality_score": null,
+    "slm_gate": "on",
+    "meta": {
+      "type": "ask_elision",
+      "elision_id": "<elision>",
+      "found": 1,
+      "chunks_checked": 1,
+      "chunks": 1,
+      "memory": {
+        "match": "none"
+      }
+    },
+    "provider": "claude",
+    "agent": "claude-code",
+    "environment": "test"
+  },
+  {
+    "ts": "<ts>",
+    "layer": "mcp",
+    "request_id": "ask_<uuid>",
+    "session_id": null,
+    "skill": null,
+    "route": "condition",
+    "is_local_call": 1,
+    "slm_model": "test-model",
+    "api_model": "claude-sonnet-4-5",
+    "in_tok": 2000,
+    "out_tok": 10,
+    "api_in_tok": 0,
+    "api_out_tok": 0,
+    "cost_usd": 0,
+    "slm_latency_s": "<s>",
+    "api_latency_s": 0,
+    "verifier_flags": null,
+    "quality_score": null,
+    "slm_gate": "on",
+    "meta": {
+      "type": "ask_elision",
+      "elision_id": "<elision>",
+      "cache_hit": "exact",
+      "memory": {
+        "match": "none"
+      }
+    },
+    "provider": "claude",
+    "agent": "claude-code",
+    "environment": "test"
+  },
+  {
+    "ts": "<ts>",
+    "layer": "mcp",
+    "request_id": "cond_<uuid>",
+    "session_id": null,
+    "skill": null,
+    "route": "condition",
+    "is_local_call": 1,
+    "slm_model": "test-model",
+    "api_model": "claude-sonnet-4-5",
+    "in_tok": 2628,
+    "out_tok": 687,
+    "api_in_tok": 0,
+    "api_out_tok": 0,
+    "cost_usd": 0,
+    "slm_latency_s": 0,
+    "api_latency_s": 0,
+    "verifier_flags": null,
+    "quality_score": null,
+    "slm_gate": "on",
+    "meta": {
+      "cache_hit": "exact",
+      "fidelity": {
+        "mode": "cache_hit",
+        "elapsedMs": "<ms>"
+      },
+      "memory": {
+        "match": "none"
+      }
+    },
+    "provider": "claude",
+    "agent": "claude-code",
+    "environment": "test"
+  }
+]

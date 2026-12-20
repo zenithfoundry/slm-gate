@@ -11,14 +11,14 @@ jest.unstable_mockModule('../../src/mcp-gate/pipeline.js', () => ({
   conditionPrompt: jest.fn(async ({ text }: { text: string }) => text),
 }));
 
-const { createServer } = await import('../../src/mcp-gate/server.js');
+const { serve } = await import('../../src/mcp-gate/server.js');
 
 let servers: http.Server[] = [];
 let port: number;
 
 beforeAll(async () => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
-  servers = await (await createServer()).start();
+  servers = (await serve()).listening;
   port = (servers[0].address() as AddressInfo).port;
 });
 
@@ -56,5 +56,24 @@ describe('the MCP server in HTTP mode serves only programs on this computer', ()
 
   it('serves an MCP client on this computer', async () => {
     expect(await post({ host: `127.0.0.1:${port}` })).toBe(200);
+  });
+});
+
+describe('the MCP server in HTTP mode', () => {
+  it('answers a client\'s whole handshake and tool list (the server is created once the initialize arrives)', async () => {
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+    const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+    // A second server: the one above already took its only session.
+    const served = await serve();
+    const address = served.listening[0].address() as AddressInfo;
+    const client = new Client({ name: 'http-editor', version: '1.0.0' });
+    try {
+      await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${address.port}/mcp`)));
+      await served.ready;
+      expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['condition_prompt']);
+    } finally {
+      await client.close();
+      await Promise.all(served.listening.map(server => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); })));
+    }
   });
 });

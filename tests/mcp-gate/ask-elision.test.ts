@@ -45,6 +45,8 @@ jest.unstable_mockModule('@modelcontextprotocol/sdk/client/index.js', () => ({
     connect: jest.fn<() => Promise<void>>().mockResolvedValue(),
     request: jest.fn(async () => ({ tools: [] })),
     getInstructions: () => undefined,
+    getServerCapabilities: () => ({ tools: {} }),
+    setNotificationHandler: () => {},
   }))
 }));
 
@@ -121,6 +123,19 @@ describe('ask_elision', () => {
     const text = await call('ask_elision', { elisionId: ID, question: 'What colour is the logo?' });
     expect(text).toMatch(/^Not found in the elided text/);
     expect(text).toContain('range {"startLine": 0, "endLine": 399}');
+  });
+
+  it('answers a failing local model with a tool error that points at expand_elision, and records nothing', async () => {
+    answerFromText.mockImplementationOnce(async () => { throw new Error('model unavailable'); });
+    const rows = () => (getDb().prepare("SELECT COUNT(*) AS n FROM events WHERE request_id LIKE 'ask_%'").get() as { n: number }).n;
+    const before = rows();
+    const { server } = await createServer();
+    const handler = (server as any)._requestHandlers.get(CallToolRequestSchema.shape.method.value);
+    const result = await handler({ method: 'tools/call', params: { name: 'ask_elision', arguments: { elisionId: ID, question: 'Who owns the build?' } } }, {});
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('model unavailable');
+    expect(result.content[0].text).toContain('expand_elision with this id and range {"startLine": 0, "endLine": 399}');
+    expect(rows()).toBe(before);
   });
 
   it('rejects an unknown id, and answers a missing question with an MCP error result naming the argument', async () => {

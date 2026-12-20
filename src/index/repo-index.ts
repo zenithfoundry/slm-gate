@@ -105,7 +105,8 @@ export function listRepoFiles(root: string): string[] {
   if (fs.existsSync(path.join(root, '.git'))) {
     try {
       // A git that hangs (a lock, a slow network mount) falls through to the walk instead of holding the tool call.
-      files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 10_000 })
+      // core.fsmonitor off: a repository's own config could otherwise name a program for git to run.
+      files = execFileSync('git', ['-c', 'core.fsmonitor=false', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 10_000 })
         .split('\0').filter(Boolean);
     } catch {
       files = null;

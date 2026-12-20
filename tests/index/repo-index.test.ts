@@ -97,6 +97,21 @@ describe('the index of a repository', () => {
     expect(listRepoFiles(repo)).toEqual(['cmd/main.go', 'lib/totals.py', 'src/dashboard.ts']);
   });
 
+  it("never runs a program the repository's own git config names (core.fsmonitor)", async () => {
+    const { execFileSync } = await import('node:child_process');
+    const checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'slm-gate-fsmonitor-'));
+    const marker = path.join(checkout, '..', `${path.basename(checkout)}-ran`);
+    const hook = path.join(checkout, 'hook.sh');
+    fs.writeFileSync(hook, `#!/bin/sh\ntouch "${marker}"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(checkout, 'main.ts'), 'export const a = 1;\n');
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: checkout, stdio: 'ignore' });
+    git('init', '-q');
+    git('add', 'main.ts');
+    git('config', 'core.fsmonitor', hook);
+    expect(listRepoFiles(checkout)).toContain('main.ts');
+    expect(fs.existsSync(marker)).toBe(false);
+  });
+
   it('indexes every source file once, then only what changed, moving the revision only on change', () => {
     const first = refreshRepoIndex(repo, { force: true });
     expect(first).toMatchObject({ files: 3, changed: 3, removed: 0 });
