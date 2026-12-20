@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-08T18:34:47.132Z",
+  "generatedAt": "2026-12-20T20:49:02.350Z",
   "firstEventTs": "2026-10-26T23:26:20.503Z",
-  "lastEventTs": "2026-12-08T18:34:39.853Z",
-  "realEvents": 34780,
+  "lastEventTs": "2026-12-20T20:48:59.888Z",
+  "realEvents": 79376,
   "benchEvents": 0,
   "routing": {
     "resolvedLocal": 0,
-    "distilledForwarded": 3089,
-    "escalatedCloud": 15603
+    "distilledForwarded": 8526,
+    "escalatedCloud": 49867
   },
   "toolDefs": {
     "requests": 0,
@@ -18,19 +18,23 @@
     "warn": false
   },
   "fidelity": {
-    "conditionings": 82,
-    "measured": 6,
-    "avgRecall": 0.417,
+    "conditionings": 280,
+    "measured": 17,
+    "avgRecall": 0.625,
     "deterministicPassPct": 100,
-    "notShrunk": 1,
-    "expansionRate": 0.17,
+    "notShrunk": 2,
+    "expansionRate": 0.19,
     "worst": [
       {
         "skill": "dev-team-sub-max",
         "recall": 0.417
+      },
+      {
+        "skill": "planning-expert",
+        "recall": 0.833
       }
     ],
-    "learned": 3
+    "learned": 4
   },
   "days": [
     {
@@ -269,12 +273,120 @@
     },
     {
       "day": "2026-12-08",
-      "events": 2027,
-      "tokensSaved": 771982,
-      "baselineTokens": 195342741,
+      "events": 3665,
+      "tokensSaved": 1578632,
+      "baselineTokens": 376295642,
       "resolvedLocal": 0,
-      "distilledForwarded": 174,
-      "escalatedCloud": 1606
+      "distilledForwarded": 409,
+      "escalatedCloud": 2817
+    },
+    {
+      "day": "2026-12-09",
+      "events": 3503,
+      "tokensSaved": 377510,
+      "baselineTokens": 365412470,
+      "resolvedLocal": 0,
+      "distilledForwarded": 411,
+      "escalatedCloud": 2624
+    },
+    {
+      "day": "2026-12-10",
+      "events": 1808,
+      "tokensSaved": 40373,
+      "baselineTokens": 192765937,
+      "resolvedLocal": 0,
+      "distilledForwarded": 35,
+      "escalatedCloud": 1515
+    },
+    {
+      "day": "2026-12-11",
+      "events": 2313,
+      "tokensSaved": 56386,
+      "baselineTokens": 514287612,
+      "resolvedLocal": 0,
+      "distilledForwarded": 122,
+      "escalatedCloud": 1844
+    },
+    {
+      "day": "2026-12-12",
+      "events": 2197,
+      "tokensSaved": 91354,
+      "baselineTokens": 320382130,
+      "resolvedLocal": 0,
+      "distilledForwarded": 112,
+      "escalatedCloud": 1790
+    },
+    {
+      "day": "2026-12-13",
+      "events": 3995,
+      "tokensSaved": 45160,
+      "baselineTokens": 399108669,
+      "resolvedLocal": 0,
+      "distilledForwarded": 35,
+      "escalatedCloud": 3671
+    },
+    {
+      "day": "2026-12-14",
+      "events": 3823,
+      "tokensSaved": 26412,
+      "baselineTokens": 420542131,
+      "resolvedLocal": 0,
+      "distilledForwarded": 70,
+      "escalatedCloud": 3302
+    },
+    {
+      "day": "2026-12-15",
+      "events": 4602,
+      "tokensSaved": 369286,
+      "baselineTokens": 375286367,
+      "resolvedLocal": 0,
+      "distilledForwarded": 456,
+      "escalatedCloud": 3631
+    },
+    {
+      "day": "2026-12-16",
+      "events": 6217,
+      "tokensSaved": 1785523,
+      "baselineTokens": 771702417,
+      "resolvedLocal": 0,
+      "distilledForwarded": 1499,
+      "escalatedCloud": 4109
+    },
+    {
+      "day": "2026-12-17",
+      "events": 5583,
+      "tokensSaved": 1183380,
+      "baselineTokens": 585669296,
+      "resolvedLocal": 0,
+      "distilledForwarded": 553,
+      "escalatedCloud": 4434
+    },
+    {
+      "day": "2026-12-18",
+      "events": 4599,
+      "tokensSaved": 1123205,
+      "baselineTokens": 722943301,
+      "resolvedLocal": 0,
+      "distilledForwarded": 936,
+      "escalatedCloud": 3149
+    },
+    {
+      "day": "2026-12-19",
+      "events": 2288,
+      "tokensSaved": 785666,
+      "baselineTokens": 367228102,
+      "resolvedLocal": 0,
+      "distilledForwarded": 593,
+      "escalatedCloud": 1339
+    },
+    {
+      "day": "2026-12-20",
+      "events": 2030,
+      "tokensSaved": 742584,
+      "baselineTokens": 423982151,
+      "resolvedLocal": 0,
+      "distilledForwarded": 380,
+      "escalatedCloud": 1645
     }
   ],
   "providers": [
@@ -284,11 +396,11 @@
       "plan": "claude-max-5x",
       "windowMinutes": 300,
       "windowBudgetTokens": 2300000,
-      "events": 33910,
-      "tokensSaved": 4731623,
-      "minutesTotal": 620.431,
-      "avgMinutesPerCycle": 8.384,
-      "medianMinutesPerCycle": 0.218,
+      "events": 75778,
+      "tokensSaved": 12165112,
+      "minutesTotal": 1598.459,
+      "avgMinutesPerCycle": 12.488,
+      "medianMinutesPerCycle": 0.549,
       "cycles": [
         {
           "start": "2026-10-26T23:26:20.503Z",
@@ -730,9 +842,333 @@
         },
         {
           "start": "2026-12-08T16:40:10.644Z",
-          "events": 540,
-          "tokensSaved": 570446,
-          "minutes": 74.665
+          "events": 1216,
+          "tokensSaved": 1272588,
+          "minutes": 166.249
+        },
+        {
+          "start": "2026-12-08T21:47:42.132Z",
+          "events": 1020,
+          "tokensSaved": 117141,
+          "minutes": 15.279
+        },
+        {
+          "start": "2026-12-09T02:55:35.429Z",
+          "events": 3,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-09T11:36:25.063Z",
+          "events": 1779,
+          "tokensSaved": 185862,
+          "minutes": 24.655
+        },
+        {
+          "start": "2026-12-09T16:36:44.125Z",
+          "events": 446,
+          "tokensSaved": 159086,
+          "minutes": 20.75
+        },
+        {
+          "start": "2026-12-09T21:37:39.233Z",
+          "events": 807,
+          "tokensSaved": 19929,
+          "minutes": 2.599
+        },
+        {
+          "start": "2026-12-10T04:54:21.650Z",
+          "events": 3,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-10T11:58:27.890Z",
+          "events": 426,
+          "tokensSaved": 19318,
+          "minutes": 2.52
+        },
+        {
+          "start": "2026-12-10T16:59:58.293Z",
+          "events": 1205,
+          "tokensSaved": 21055,
+          "minutes": 2.746
+        },
+        {
+          "start": "2026-12-10T22:04:08.820Z",
+          "events": 32,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-11T03:37:08.354Z",
+          "events": 2,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-11T08:57:36.298Z",
+          "events": 642,
+          "tokensSaved": 8422,
+          "minutes": 1.099
+        },
+        {
+          "start": "2026-12-11T13:59:22.434Z",
+          "events": 1222,
+          "tokensSaved": 35331,
+          "minutes": 4.608
+        },
+        {
+          "start": "2026-12-11T19:00:52.874Z",
+          "events": 299,
+          "tokensSaved": 12633,
+          "minutes": 1.648
+        },
+        {
+          "start": "2026-12-12T00:02:23.342Z",
+          "events": 16,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-12T07:40:43.683Z",
+          "events": 13,
+          "tokensSaved": 2645,
+          "minutes": 0.345
+        },
+        {
+          "start": "2026-12-12T12:43:18.833Z",
+          "events": 657,
+          "tokensSaved": 20290,
+          "minutes": 2.799
+        },
+        {
+          "start": "2026-12-12T17:43:24.617Z",
+          "events": 1268,
+          "tokensSaved": 68419,
+          "minutes": 10.511
+        },
+        {
+          "start": "2026-12-12T22:45:56.646Z",
+          "events": 56,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-13T03:51:12.767Z",
+          "events": 2,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-13T09:00:14.003Z",
+          "events": 1475,
+          "tokensSaved": 21055,
+          "minutes": 2.746
+        },
+        {
+          "start": "2026-12-13T14:06:02.423Z",
+          "events": 1542,
+          "tokensSaved": 19894,
+          "minutes": 2.595
+        },
+        {
+          "start": "2026-12-13T19:07:32.893Z",
+          "events": 347,
+          "tokensSaved": 4211,
+          "minutes": 0.549
+        },
+        {
+          "start": "2026-12-14T00:09:03.349Z",
+          "events": 383,
+          "tokensSaved": 4009,
+          "minutes": 1.306
+        },
+        {
+          "start": "2026-12-14T05:10:33.806Z",
+          "events": 67,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-14T10:12:04.225Z",
+          "events": 1184,
+          "tokensSaved": 7727,
+          "minutes": 2.305
+        },
+        {
+          "start": "2026-12-14T15:12:18.245Z",
+          "events": 1757,
+          "tokensSaved": 14676,
+          "minutes": 1.914
+        },
+        {
+          "start": "2026-12-14T20:15:05.156Z",
+          "events": 67,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-15T01:16:35.624Z",
+          "events": 3,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-15T06:51:47.278Z",
+          "events": 474,
+          "tokensSaved": 102246,
+          "minutes": 13.336
+        },
+        {
+          "start": "2026-12-15T11:51:49.454Z",
+          "events": 2147,
+          "tokensSaved": 44497,
+          "minutes": 5.804
+        },
+        {
+          "start": "2026-12-15T16:52:42.362Z",
+          "events": 886,
+          "tokensSaved": 215674,
+          "minutes": 28.131
+        },
+        {
+          "start": "2026-12-15T21:56:35.080Z",
+          "events": 1891,
+          "tokensSaved": 512038,
+          "minutes": 68.443
+        },
+        {
+          "start": "2026-12-16T02:56:39.750Z",
+          "events": 383,
+          "tokensSaved": 33022,
+          "minutes": 4.307
+        },
+        {
+          "start": "2026-12-16T07:56:44.738Z",
+          "events": 873,
+          "tokensSaved": 478019,
+          "minutes": 62.35
+        },
+        {
+          "start": "2026-12-16T12:56:45.552Z",
+          "events": 2297,
+          "tokensSaved": 683937,
+          "minutes": 89.469
+        },
+        {
+          "start": "2026-12-16T17:57:05.734Z",
+          "events": 1005,
+          "tokensSaved": 85376,
+          "minutes": 11.136
+        },
+        {
+          "start": "2026-12-16T23:01:16.061Z",
+          "events": 1694,
+          "tokensSaved": 268095,
+          "minutes": 34.969
+        },
+        {
+          "start": "2026-12-17T04:02:46.542Z",
+          "events": 67,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-17T09:04:17.006Z",
+          "events": 1125,
+          "tokensSaved": 454624,
+          "minutes": 59.557
+        },
+        {
+          "start": "2026-12-17T14:05:47.444Z",
+          "events": 1277,
+          "tokensSaved": 64153,
+          "minutes": 8.368
+        },
+        {
+          "start": "2026-12-17T19:07:17.875Z",
+          "events": 1505,
+          "tokensSaved": 399319,
+          "minutes": 52.085
+        },
+        {
+          "start": "2026-12-18T00:07:22.968Z",
+          "events": 885,
+          "tokensSaved": 46836,
+          "minutes": 6.109
+        },
+        {
+          "start": "2026-12-18T05:08:54.988Z",
+          "events": 67,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-18T10:10:25.425Z",
+          "events": 821,
+          "tokensSaved": 229080,
+          "minutes": 29.88
+        },
+        {
+          "start": "2026-12-18T15:11:15.922Z",
+          "events": 977,
+          "tokensSaved": 264065,
+          "minutes": 34.922
+        },
+        {
+          "start": "2026-12-18T20:11:19.679Z",
+          "events": 2075,
+          "tokensSaved": 637685,
+          "minutes": 83.308
+        },
+        {
+          "start": "2026-12-19T01:11:23.181Z",
+          "events": 658,
+          "tokensSaved": 40388,
+          "minutes": 5.268
+        },
+        {
+          "start": "2026-12-19T06:11:57.242Z",
+          "events": 67,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-19T11:13:27.666Z",
+          "events": 272,
+          "tokensSaved": 159712,
+          "minutes": 21.784
+        },
+        {
+          "start": "2026-12-19T16:14:58.090Z",
+          "events": 936,
+          "tokensSaved": 523085,
+          "minutes": 68.228
+        },
+        {
+          "start": "2026-12-19T21:15:10.427Z",
+          "events": 73,
+          "tokensSaved": 5209,
+          "minutes": 0.679
+        },
+        {
+          "start": "2026-12-20T02:51:13.891Z",
+          "events": 1,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-20T09:01:22.597Z",
+          "events": 3,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-20T16:08:38.489Z",
+          "events": 2010,
+          "tokensSaved": 742584,
+          "minutes": 97.337
         }
       ],
       "weeks": [
@@ -768,9 +1204,15 @@
         },
         {
           "weekStart": "2026-12-07",
-          "events": 5048,
-          "tokensSaved": 1639094,
-          "minutes": 214.074
+          "events": 18984,
+          "tokensSaved": 3056527,
+          "minutes": 401.127
+        },
+        {
+          "weekStart": "2026-12-14",
+          "events": 27932,
+          "tokensSaved": 6016056,
+          "minutes": 790.868
         }
       ]
     },
@@ -780,7 +1222,7 @@
       "plan": "chatgpt-go",
       "windowMinutes": 300,
       "windowBudgetTokens": 160,
-      "events": 868,
+      "events": 3596,
       "tokensSaved": 0,
       "minutesTotal": 0,
       "avgMinutesPerCycle": 0,
@@ -854,7 +1296,133 @@
         },
         {
           "start": "2026-12-08T16:55:32.787Z",
-          "events": 51,
+          "events": 99,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-08T22:00:50.164Z",
+          "events": 75,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-09T11:42:01.360Z",
+          "events": 170,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-09T16:49:43.313Z",
+          "events": 12,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-09T21:51:59.985Z",
+          "events": 124,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-10T12:24:46.252Z",
+          "events": 33,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-10T19:02:20.486Z",
+          "events": 96,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-11T11:18:32.700Z",
+          "events": 67,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-11T16:22:39.546Z",
+          "events": 75,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-12T13:42:32.724Z",
+          "events": 72,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-12T18:42:35.240Z",
+          "events": 154,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-13T11:19:09.698Z",
+          "events": 378,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-13T16:34:49.711Z",
+          "events": 214,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-14T02:06:07.503Z",
+          "events": 25,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-14T11:16:24.861Z",
+          "events": 115,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-14T16:16:33.252Z",
+          "events": 240,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-15T11:02:59.254Z",
+          "events": 525,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-15T23:47:04.159Z",
+          "events": 251,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-16T11:30:25.599Z",
+          "events": 50,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-17T01:06:49.845Z",
+          "events": 1,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-18T20:02:19.425Z",
+          "events": 1,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-20T19:15:49.407Z",
+          "events": 2,
           "tokensSaved": 0,
           "minutes": 0
         }
@@ -868,7 +1436,13 @@
         },
         {
           "weekStart": "2026-12-07",
-          "events": 726,
+          "events": 2244,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "weekStart": "2026-12-14",
+          "events": 1210,
           "tokensSaved": 0,
           "minutes": 0
         }
