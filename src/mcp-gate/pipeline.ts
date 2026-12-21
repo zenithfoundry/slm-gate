@@ -41,23 +41,24 @@ function existingCodeFor(params: { rootUri?: string; task: string }): string {
   }
 }
 
-/** How often a workspace's symbol index is brought up to date. */
+/** The oldest a workspace's symbol index may be when a conditioning reads it. */
 const REPO_INDEX_REFRESH_MS = 30_000;
-const refreshedRoots = new Set<string>();
+/** When each workspace's index was last refreshed here (Date.now()). */
+const lastIndexRefresh = new Map<string, number>();
 
 /**
- * Keeps a workspace's repository index fresh on a timer rather than on every call: a refresh walks the tree
- * with synchronous reads, which held up each request. The first sight of a root refreshes it at once, so the
- * index exists before the first conditioning reads it; after that an edit is seen within REPO_INDEX_REFRESH_MS.
+ * Brings a workspace's repository index up to date before a conditioning reads it, but only when the last
+ * refresh here is REPO_INDEX_REFRESH_MS old or more: a refresh walks the tree with synchronous reads, which held
+ * up each request when it ran on every call. Never on a timer, so an idle gate does no work. The first sight of a
+ * root refreshes it at once, so the index exists before the first conditioning reads it; after that an edit is
+ * seen by the first call at least REPO_INDEX_REFRESH_MS after the previous refresh.
  */
-function keepRepoIndexFresh(root: string): void {
-  if (refreshedRoots.has(root)) return;
-  refreshedRoots.add(root);
-  const refresh = () => {
-    try { refreshRepoIndex(root, { force: true }); } catch (err) { log.warn('pipeline', 'repo index refresh skipped', { error: err }); }
-  };
-  refresh();
-  setInterval(refresh, REPO_INDEX_REFRESH_MS).unref();
+function refreshRepoIndexIfOld(root: string): void {
+  const now = Date.now();
+  const last = lastIndexRefresh.get(root);
+  if (last !== undefined && now - last < REPO_INDEX_REFRESH_MS) return;
+  lastIndexRefresh.set(root, now);
+  try { refreshRepoIndex(root, { force: true }); } catch (err) { log.warn('pipeline', 'repo index refresh skipped', { error: err }); }
 }
 
 /**
@@ -337,9 +338,10 @@ export async function conditionPrompt(params: { text: string; task: string; root
     .digest('hex');
   const cacheKey = `condition_${hash}`;
   // A hit is served only while the repository state it relied on (decision files and the symbol index) is
-  // unchanged; rows without dependencies are served as before. The index is kept fresh on a timer, off the
-  // request path, so this compare sees a code edit within REPO_INDEX_REFRESH_MS rather than at once.
-  if (CONFIG.REPO_INDEX && rootUri) keepRepoIndexFresh(rootPathOf(rootUri));
+  // unchanged; rows without dependencies are served as before. The index is refreshed here, before this compare
+  // and every later read of it in this call, at most once per REPO_INDEX_REFRESH_MS, so a code edit is seen by
+  // the first call at least that long after the previous refresh rather than at once.
+  if (CONFIG.REPO_INDEX && rootUri) refreshRepoIndexIfOld(rootPathOf(rootUri));
   let cached: string | null = null;
   try {
     cached = cacheDepsFresh(cacheKey, { statMtime: depValue }) ? cacheGet(cacheKey) : null;

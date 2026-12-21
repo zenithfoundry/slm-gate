@@ -161,6 +161,9 @@ export const envSchema = z.object({
   // progress starts it again, and a question waiting for the person's answer holds it. Its own setting: a toolbox's
   // work has nothing to do with how fast the local model is (SLM_TIMEOUT_MS).
   DOWNSTREAM_TIMEOUT_MS: parseInteger(120000),
+  // The most time the toolbox may take to start: its handshake and first tool list. The editor's own handshake waits
+  // for it, and editors give up on a server after about 30 s, so past this the gate stops with a message that says why.
+  DOWNSTREAM_CONNECT_TIMEOUT_MS: parseInteger(20000),
   // The toolbox's prompts (slash commands) and resources (attachments) reach the editor through the gate, unchanged,
   // only when this is on. Off by default: an editor that also lists the toolbox on its own would show them twice.
   DOWNSTREAM_PROMPTS_AND_RESOURCES: parseBoolean(false),
@@ -215,6 +218,9 @@ export const envSchema = z.object({
   // Repository symbol index: the find_existing tool, index-backed resolver evidence and the
   // "Existing code that may already cover this" section on conditioned skills. Disk only, no model.
   REPO_INDEX: parseBoolean(false),
+  // Who may vouch for a decision file (`.slm-gate/decisions/*.md`): its `verified_by: human:<name>` must name one
+  // of these, or the file is only a recommendation. Blank means this computer's user name (see CONFIG below).
+  DECISIONS_TRUSTED_BY: parseStringList(),
   DISTILL_ADAPTIVE: parseBoolean(false),
   DISTILL_ADAPTIVE_THRESHOLD: parseFloatNumber(0.86),
   DISTILL_ADAPTIVE_EXPLORE_RATE: parseFloatNumber(0.15),
@@ -372,6 +378,20 @@ const geminiPlan = resolvePlan('gemini');
 // (NUM_CTX 4096), where the larger ones made Ollama cut prompts silently.
 const roomy = parsedEnv.NUM_CTX >= 8192;
 
+/**
+ * The names a decision file's `verified_by: human:<name>` must match to be trusted: DECISIONS_TRUSTED_BY, or this
+ * computer's user name when it is blank. A user name that cannot be read trusts no one (every decision file is
+ * then only a recommendation), never everyone.
+ */
+const trustedDecisionNames = (listed: string[]): string[] => {
+  if (listed.length > 0) return listed;
+  try {
+    return [os.userInfo().username];
+  } catch {
+    return [];
+  }
+};
+
 export const CONFIG = Object.freeze({
   ...parsedEnv,
   ROOT_DIR,
@@ -382,6 +402,7 @@ export const CONFIG = Object.freeze({
   MEMORY_MAX_TOKENS: parsedEnv.MEMORY_MAX_TOKENS ?? (roomy ? 400 : 300),
   MEMORY_FOLD_INPUT_TOKENS: parsedEnv.MEMORY_FOLD_INPUT_TOKENS ?? (roomy ? 3000 : 2000),
   RESOLVER_PROMPT_TOKENS: parsedEnv.RESOLVER_PROMPT_TOKENS ?? (roomy ? 3000 : 2000),
+  DECISIONS_TRUSTED_BY: trustedDecisionNames(parsedEnv.DECISIONS_TRUSTED_BY),
   // Ollama serves its OpenAI-compatible API under /v1, the address src/models/slm.ts calls too.
   UPSTREAM_OLLAMA_URL: parsedEnv.UPSTREAM_OLLAMA_URL ?? `${parsedEnv.OLLAMA_HOST.replace(/\/+$/, '')}/v1`,
   // Where every session looks for, and starts, the one shared model gate: LLM_GATE_PORT as slm-gate's own

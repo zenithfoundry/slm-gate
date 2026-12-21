@@ -10,7 +10,8 @@
  * to also serve tools named like the gate's own (`expand_elision`, `find_existing`); FAKE_DOWNSTREAM_LINGER=on, to keep
  * running after its input closes, like a toolbox with work of its own, until it is sent SIGTERM; FAKE_DOWNSTREAM_PROMPTS=on,
  * to declare and serve one prompt (`greet`) and one resource (`note://readme`, a template, subscriptions), and serve
- * `announce_changes`, which sends their list-changed and updated notices.
+ * `announce_changes`, which sends their list-changed and updated notices; FAKE_DOWNSTREAM_SILENT=on, to start and then never
+ * answer anything, the handshake included, like a toolbox stuck at start-up.
  */
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -206,4 +207,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
 
 if (process.env.FAKE_DOWNSTREAM_LINGER === 'on') setInterval(() => {}, 60_000);
 if (process.env.FAKE_DOWNSTREAM_PID_FILE) fs.appendFileSync(process.env.FAKE_DOWNSTREAM_PID_FILE, `${process.pid}\n`);
-await server.connect(new StdioServerTransport());
+// Stuck at start-up: reads nothing and answers nothing, until it is stopped.
+if (process.env.FAKE_DOWNSTREAM_SILENT === 'on') setInterval(() => {}, 60_000);
+else await server.connect(new StdioServerTransport());

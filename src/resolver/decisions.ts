@@ -16,9 +16,11 @@
  *
  * A decision file is EVIDENCE, not an instruction: a match enters `resolveEach` where a file read enters today
  * and still passes `gateDecisions`, the risk gate, so a security or destructive question is never auto-applied
- * from a file. Confidence is 0.9 only when a human verified the file and it is not past `stale_after`; otherwise
- * 0.5, which lands the answer under "Pending Clarifications" as a recommendation. Provenance (file, who, when)
- * is printed next to every answer. Matching is FTS5 over title and body (ledger `decisions_fts`, re-indexed when
+ * from a file. Confidence is 0.9 only when `verified_by` is `human:<name>` with <name> on the trusted list
+ * (DECISIONS_TRUSTED_BY, blank = this computer's user name) and the file is not past `stale_after`; otherwise 0.5,
+ * which lands the answer under "Pending Clarifications" as a recommendation. A cloned repository can write any
+ * name into its files, so `human:` alone is not trusted, and an untrusted file's provenance says only what it
+ * claims. Provenance (file, who, when) is printed next to every answer. Matching is FTS5 over title and body (ledger `decisions_fts`, re-indexed when
  * a file's mtime changes); one brain call confirms the match applies. No embeddings.
  *
  * Cache dependencies: the files used, the directory itself (its mtime changes when a file is added or removed)
@@ -86,9 +88,27 @@ export function isStale(decision: DecisionFile, now = new Date()): boolean {
   return !Number.isNaN(until.getTime()) && until.getTime() < now.getTime();
 }
 
-/** Verified by a person (the owner's direction, recorded once) and still current. */
-export function isTrusted(decision: DecisionFile, now = new Date()): boolean {
-  return Boolean(decision.verifiedBy && /^human:/i.test(decision.verifiedBy)) && !isStale(decision, now);
+/**
+ * True when `verified_by` is `human:<name>` and <name> is on the trusted list (DECISIONS_TRUSTED_BY, or this
+ * computer's user name). Anyone can write `human:owner` into a file in a repository they share, so the word
+ * `human:` alone proves nothing. Pure.
+ */
+export function isTrustedVerifier(verifiedBy: string | null, trustedBy: readonly string[] = CONFIG.DECISIONS_TRUSTED_BY): boolean {
+  const match = verifiedBy ? /^human:(.+)$/i.exec(verifiedBy.trim()) : null;
+  return match !== null && trustedBy.includes(match[1].trim());
+}
+
+/** Verified by a trusted person (the owner's direction, recorded once) and still current. */
+export function isTrusted(decision: DecisionFile, options: { now?: Date; trustedBy?: readonly string[] } = {}): boolean {
+  const { now = new Date(), trustedBy } = options;
+  return isTrustedVerifier(decision.verifiedBy, trustedBy) && !isStale(decision, now);
+}
+
+/** Who vouches for a decision, as printed in its provenance; never claims a person verified an untrusted file. */
+function verifierText(decision: DecisionFile, trustedBy?: readonly string[]): string {
+  if (!decision.verifiedBy) return 'unverified';
+  if (!isTrustedVerifier(decision.verifiedBy, trustedBy)) return `claims verified by ${decision.verifiedBy}, not a trusted name`;
+  return `verified by ${decision.verifiedBy}${decision.verifiedAt ? ` ${decision.verifiedAt}` : ''}`;
 }
 
 /** What one resolver run knows about a repo's decisions; built once per run by `loadDecisionMemory`. */
@@ -203,12 +223,11 @@ ${decision.body}`;
   }
   if (!result.applies || !result.answer.trim()) return null;
 
-  const trusted = isTrusted(decision, now);
-  const who = decision.verifiedBy ? `verified by ${decision.verifiedBy}${decision.verifiedAt ? ` ${decision.verifiedAt}` : ''}` : 'unverified';
+  const trusted = isTrusted(decision, { now });
   return {
     answer: result.answer.trim(),
     confidence: trusted ? 0.9 : 0.5,
-    provenance: `decision: ${decision.relPath} (${who})`,
+    provenance: `decision: ${decision.relPath} (${verifierText(decision)})`,
     dependency: { path: decision.path, mtime: decision.mtime, expiresAt: decision.staleAfter },
   };
 }
