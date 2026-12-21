@@ -13,10 +13,12 @@ import { DECISIONS_DIR, isStale, isTrusted, loadDecisionMemory, parseDecisionFil
 import { resolveAmbiguities } from './index.js';
 import { cacheDepsFresh, writeCacheDeps } from '../ledger/index.js';
 
+// The user running the tests: with DECISIONS_TRUSTED_BY blank, the one name a decision file may be trusted for.
+const OWNER = os.userInfo().username;
 const FILE = `---
 type: Decision
 title: Architecture direction
-verified_by: human:bz3b
+verified_by: human:${OWNER}
 verified_at: 2026-10-21
 stale_after: 2099-01-01
 ---
@@ -43,7 +45,7 @@ afterAll(() => {
 describe('decision files', () => {
   it('parses flat frontmatter and the body, and ignores a file without a title', () => {
     const parsed = parseDecisionFile({ absPath: '/r/.slm-gate/decisions/a.md', relPath: '.slm-gate/decisions/a.md', raw: FILE, mtime: 1234.6 });
-    expect(parsed).toMatchObject({ title: 'Architecture direction', verifiedBy: 'human:bz3b', verifiedAt: '2026-10-21', staleAfter: '2099-01-01', mtime: 1235 });
+    expect(parsed).toMatchObject({ title: 'Architecture direction', verifiedBy: `human:${OWNER}`, verifiedAt: '2026-10-21', staleAfter: '2099-01-01', mtime: 1235 });
     expect(parsed?.body).toContain('API-first.');
     expect(parseDecisionFile({ absPath: '/r/x.md', relPath: 'x.md', raw: '# just notes\n', mtime: 1 })).toBeNull();
   });
@@ -57,6 +59,27 @@ describe('decision files', () => {
     expect(isTrusted(current)).toBe(true);
     expect(isTrusted(stale)).toBe(false);
     expect(isTrusted(unverified)).toBe(false);
+  });
+
+  it('trusts human:<this computer user> when DECISIONS_TRUSTED_BY is blank', () => {
+    const current = parseDecisionFile({ absPath: '/a', relPath: 'a', raw: FILE, mtime: 1 })!;
+    expect(isTrusted(current)).toBe(true);
+  });
+
+  it('trusts a name on the DECISIONS_TRUSTED_BY list, and only those names', () => {
+    const alice = { ...parseDecisionFile({ absPath: '/a', relPath: 'a', raw: FILE, mtime: 1 })!, verifiedBy: 'human:alice' };
+    expect(isTrusted(alice, { trustedBy: ['bob', 'alice'] })).toBe(true);
+    expect(isTrusted(alice, { trustedBy: ['bob'] })).toBe(false);
+  });
+
+  it('does not trust a file that names someone else, as a cloned repository can', () => {
+    const someoneElse = { ...parseDecisionFile({ absPath: '/a', relPath: 'a', raw: FILE, mtime: 1 })!, verifiedBy: 'human:someone-else-not-this-user' };
+    expect(isTrusted(someoneElse)).toBe(false);
+  });
+
+  it('keeps a stale decision untrusted even when its name is trusted', () => {
+    const stale = { ...parseDecisionFile({ absPath: '/a', relPath: 'a', raw: FILE, mtime: 1 })!, verifiedBy: 'human:alice', staleAfter: '2000-01-01' };
+    expect(isTrusted(stale, { trustedBy: ['alice'] })).toBe(false);
   });
 });
 
@@ -116,14 +139,14 @@ describe('the resolver with decision memory', () => {
     const out = await resolveAmbiguities({ slm: slm, fsRead: fsRead, skillText: 'skill', task: 'task', repoRoot: repo });
     expect(out.autoApplied).toHaveLength(1);
     expect(out.autoApplied[0].answer).toBe('API-first.');
-    expect(out.autoApplied[0].provenance).toContain('decision: .slm-gate/decisions/architecture-direction.md (verified by human:bz3b 2026-10-21)');
+    expect(out.autoApplied[0].provenance).toContain(`decision: .slm-gate/decisions/architecture-direction.md (verified by human:${OWNER} 2026-10-21)`);
     expect(fsRead).not.toHaveBeenCalled();
     expect(out.dependencies?.map(d => path.basename(d.path))).toEqual(['decisions', 'architecture-direction.md']);
     expect(out.dependencies?.[1].expiresAt).toBe('2099-01-01');
   });
 
   it('offers an unverified decision as a recommendation, never auto-applied', async () => {
-    writeDecision('architecture-direction.md', FILE.replace('verified_by: human:bz3b\n', ''));
+    writeDecision('architecture-direction.md', FILE.replace(`verified_by: human:${OWNER}\n`, ''));
     slm.generateJSON
       .mockResolvedValueOnce({ decisions: [question] })
       .mockResolvedValueOnce({ applies: true, answer: 'API-first.' })
@@ -132,6 +155,19 @@ describe('the resolver with decision memory', () => {
     expect(out.autoApplied).toHaveLength(0);
     expect(out.askUser[0].recommendedAnswer).toBe('API-first.');
     expect(out.askUser[0].provenance).toContain('unverified');
+  });
+
+  it('offers a decision verified by a name not on the trusted list as a recommendation, without claiming a person verified it', async () => {
+    writeDecision('architecture-direction.md', FILE.replace(`verified_by: human:${OWNER}`, 'verified_by: human:someone-else-not-this-user'));
+    slm.generateJSON
+      .mockResolvedValueOnce({ decisions: [question] })
+      .mockResolvedValueOnce({ applies: true, answer: 'API-first.' })
+      .mockResolvedValueOnce({ risk: 'low' });
+    const out = await resolveAmbiguities({ slm: slm, fsRead: fsRead, skillText: 'skill', task: 'task', repoRoot: repo });
+    expect(out.autoApplied).toHaveLength(0);
+    expect(out.askUser[0].recommendedAnswer).toBe('API-first.');
+    expect(out.askUser[0].provenance).toContain('(claims verified by human:someone-else-not-this-user, not a trusted name)');
+    expect(out.askUser[0].provenance).not.toMatch(/\(verified by/);
   });
 
   it('never auto-applies a decision for a destructive-risk question', async () => {

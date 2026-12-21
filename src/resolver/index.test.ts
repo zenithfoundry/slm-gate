@@ -55,6 +55,15 @@ describe('Resolver Module', () => {
       expect(result).toHaveLength(1);
       expect(result[0].id).toBe('1');
     });
+
+    it('keeps the first 3 decisions when the brain lists more than the prompt allows', async () => {
+      mockSlm.generateJSON.mockResolvedValueOnce({
+        decisions: ['1', '2', '3', '4', '5'].map(id => ({ id, question: `Question ${id}?`, kind: 'tool' })),
+      });
+
+      const result = await extractAmbiguities({ slm: mockSlm, skillText: 'Some skill', task: 'Some task' });
+      expect(result.map(decision => decision.id)).toEqual(['1', '2', '3']);
+    });
   });
 
   describe('resolveEach', () => {

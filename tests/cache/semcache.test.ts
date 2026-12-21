@@ -31,6 +31,8 @@ beforeAll(() => {
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'semcache-'));
   fs.mkdirSync(path.join(workspace, 'src'));
   fs.writeFileSync(path.join(workspace, 'src/app.ts'), 'export const a = 1;\n');
+  fs.mkdirSync(path.join(workspace, 'bin'));
+  fs.writeFileSync(path.join(workspace, 'bin/run'), '#!/bin/sh\n');
 });
 
 afterAll(() => {
@@ -46,6 +48,26 @@ describe('getReferencedFilesHashes', () => {
   it('hashes no relative path when no workspace is known', async () => {
     const hashes = await getReferencedFilesHashes('see src/app.ts for the export');
     expect(hashes).toEqual({});
+  });
+
+  it('finds a path with no extension', async () => {
+    const hashes = await getReferencedFilesHashes('then run bin/run', workspace);
+    expect(Object.keys(hashes)).toEqual([path.join(workspace, 'bin/run')]);
+  });
+
+  it('finds the absolute path inside a file:// URI', async () => {
+    const hashes = await getReferencedFilesHashes(`open file://${workspace}/bin/run now`, workspace);
+    expect(Object.keys(hashes)).toContain(path.join(workspace, 'bin/run'));
+  });
+
+  // A one-line tool result can be hundreds of KB; the scan must stay linear in its length.
+  it.each([
+    ['a 200 KB run of path characters with no slash', 'a'.repeat(200_000)],
+    ['a 200 KB chain of one-letter path parts', 'a/'.repeat(100_000)],
+  ])('scans %s in well under a second', async (_label, text) => {
+    const start = performance.now();
+    await getReferencedFilesHashes(text, workspace);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });
 

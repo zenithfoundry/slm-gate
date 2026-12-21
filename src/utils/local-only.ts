@@ -56,6 +56,22 @@ export function isLoopbackAddress(address: string | undefined): boolean {
   return address === '::1' || (isIPv4(mapped) && mapped.startsWith('127.'));
 }
 
+/**
+ * True when a key sent to this address cannot be read on the way: it is https (encrypted; the model gate also checks
+ * the certificate, src/llm-gate/forward.ts), or it is this computer (a local gateway or test stub), where it never
+ * crosses a network. The one rule for every key slm-gate sends: the model gate's UPSTREAM_*_KEY (upstream-key.ts)
+ * and CLOUD_API_KEY (src/cloud-key.ts, the resolver and the local-model client).
+ *
+ * @param address A URL, or an address as written in a setting; one that is not a full URL is not safe
+ */
+export function keySafeAt(address: URL | string): boolean {
+  if (typeof address === 'string' && !URL.canParse(address)) return false;
+  const url = typeof address === 'string' ? new URL(address) : address;
+  if (url.protocol === 'https:') return true;
+  const host = url.hostname.replace(/^\[|\]$/g, ''); // URL writes IPv6 hosts in brackets: [::1]
+  return host === 'localhost' || isLoopbackAddress(host);
+}
+
 function listenOn(params: { server: http.Server; host: string; port: number }): Promise<void> {
   return new Promise((resolve, reject) => {
     params.server.once('error', reject);

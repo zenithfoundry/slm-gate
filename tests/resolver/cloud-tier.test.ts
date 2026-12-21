@@ -68,12 +68,59 @@ describe('resolver cloud tier', () => {
     expect(rows[0].request_id).toMatch(/^resolver_cloud_[0-9a-f-]{36}$/);
   });
 
+  it.each(['anthropic', 'openai'] as const)('never puts the key on a %s-style request to plain http on another computer', async style => {
+    // The gates refuse such a setting at start-up (src/cloud-key.ts); this is the second line.
+    const { CONFIG } = await import('../../src/config.js');
+    const saved = { CLOUD_BASE_URL: CONFIG.CLOUD_BASE_URL, CLOUD_API_STYLE: CONFIG.CLOUD_API_STYLE };
+    Object.assign(CONFIG, { CLOUD_BASE_URL: 'http://192.168.1.20:8080/v1/chat', CLOUD_API_STYLE: style });
+    try {
+      const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 401 }));
+
+      await resolveAmbiguities({ slm: brain(), fsRead: async () => [], skillText: '# Skill', task: 'add tests' });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+      expect(init.headers).not.toHaveProperty('x-api-key');
+      expect(init.headers).not.toHaveProperty('Authorization');
+      expect(JSON.stringify(init.headers)).not.toContain('sk-ant-test');
+    } finally {
+      Object.assign(CONFIG, saved);
+    }
+  });
+
+  it('still puts the key on a request to plain http on this computer', async () => {
+    const { CONFIG } = await import('../../src/config.js');
+    const saved = { CLOUD_BASE_URL: CONFIG.CLOUD_BASE_URL };
+    Object.assign(CONFIG, { CLOUD_BASE_URL: 'http://localhost:8080/v1/messages' });
+    try {
+      const fetchSpy = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 401 }));
+
+      await resolveAmbiguities({ slm: brain(), fsRead: async () => [], skillText: '# Skill', task: 'add tests' });
+
+      const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+      expect(init.headers).toMatchObject({ 'x-api-key': 'sk-ant-test' });
+    } finally {
+      Object.assign(CONFIG, saved);
+    }
+  });
+
   it('writes no cost row when the cloud call fails', async () => {
     jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network down'));
 
     const out = await resolveAmbiguities({ slm: brain(), fsRead: async () => [], skillText: '# Skill', task: 'add tests' });
 
     expect(out.askUser).toEqual([expect.objectContaining({ id: 'd1', recommendedAnswer: 'mocha' })]);
+    expect(escalateRows()).toEqual([]);
+  });
+
+  it('makes no paid call once the caller has stopped waiting (its signal ended)', async () => {
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network in tests'));
+    const stopped = new AbortController();
+    stopped.abort();
+
+    await resolveAmbiguities({ slm: brain(), fsRead: async () => [], signal: stopped.signal, skillText: '# Skill', task: 'add tests' });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(escalateRows()).toEqual([]);
   });
 });

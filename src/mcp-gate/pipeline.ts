@@ -41,23 +41,33 @@ function existingCodeFor(params: { rootUri?: string; task: string }): string {
   }
 }
 
-/** How often a workspace's symbol index is brought up to date. */
+/** The oldest a workspace's symbol index may be when a conditioning reads it. */
 const REPO_INDEX_REFRESH_MS = 30_000;
-const refreshedRoots = new Set<string>();
+/** When each workspace's index was last refreshed here (Date.now()). */
+const lastIndexRefresh = new Map<string, number>();
 
 /**
- * Keeps a workspace's repository index fresh on a timer rather than on every call: a refresh walks the tree
- * with synchronous reads, which held up each request. The first sight of a root refreshes it at once, so the
- * index exists before the first conditioning reads it; after that an edit is seen within REPO_INDEX_REFRESH_MS.
+ * Brings a workspace's repository index up to date before a conditioning reads it, but only when the last
+ * refresh here is REPO_INDEX_REFRESH_MS old or more: a refresh walks the tree with synchronous reads, which held
+ * up each request when it ran on every call. Never on a timer, so an idle gate does no work. The first sight of a
+ * root refreshes it at once, so the index exists before the first conditioning reads it; after that an edit is
+ * seen by the first call at least REPO_INDEX_REFRESH_MS after the previous refresh.
  */
-function keepRepoIndexFresh(root: string): void {
-  if (refreshedRoots.has(root)) return;
-  refreshedRoots.add(root);
-  const refresh = () => {
-    try { refreshRepoIndex(root, { force: true }); } catch (err) { log.warn('pipeline', 'repo index refresh skipped', { error: err }); }
-  };
-  refresh();
-  setInterval(refresh, REPO_INDEX_REFRESH_MS).unref();
+function refreshRepoIndexIfOld(root: string): void {
+  const now = Date.now();
+  const last = lastIndexRefresh.get(root);
+  if (last !== undefined && now - last < REPO_INDEX_REFRESH_MS) return;
+  lastIndexRefresh.set(root, now);
+  try { refreshRepoIndex(root, { force: true }); } catch (err) { log.warn('pipeline', 'repo index refresh skipped', { error: err }); }
+}
+
+/**
+ * The one warning for a ledger read or write the call went on without. A ledger that is locked past the busy
+ * wait, read-only or damaged must never cost the coding tool its result. Logs the error's message only, never
+ * tool text.
+ */
+function ledgerSkipped(what: string, err: unknown): void {
+  log.warn('pipeline', `${what} (ledger unavailable; the tool result is still returned)`, { error: err });
 }
 
 /** Resolves pseudo-path dependencies (`index:<root>`, `memory:<key>`) from the ledger; real paths fall through to a stat. */
@@ -74,7 +84,13 @@ const MCP_SESSION_STARTED_AT = new Date().toISOString();
 /** The usable conversation memory for this workspace, rendered, or nothing (conversation memory). */
 function conversationFor(rootUri?: string): { text: string | null; decided: string[]; row: ReturnType<typeof matchMemory>['row']; match: ReturnType<typeof matchMemory>['match'] } {
   if (!CONFIG.CONVERSATION_MEMORY || !rootUri) return { text: null, decided: [], row: null, match: 'none' };
-  const found = matchMemory({ root: rootPathOf(rootUri), startedAfter: MCP_SESSION_STARTED_AT });
+  let found: ReturnType<typeof matchMemory>;
+  try {
+    found = matchMemory({ root: rootPathOf(rootUri), startedAfter: MCP_SESSION_STARTED_AT });
+  } catch (err) {
+    ledgerSkipped('conversation memory not read', err);
+    found = { row: null, match: 'none' };
+  }
   const parsed = found.row ? parseSummary(found.row.summary) : null;
   if (!found.row || !parsed) return { text: null, decided: [], row: null, match: 'none' };
   return { text: renderSummary(parsed), decided: parsed.decided, row: found.row, match: found.match };
@@ -88,16 +104,50 @@ import { buildPreserveList } from '../utils/preserve-patterns.js';
 const EVIDENCE_MAX_LINES = 50;
 
 /**
+ * The only files the resolver may read as evidence, matched on the file name: project manifests, lockfiles and
+ * well-known build config. The name comes from the brain model, asked about a question that came from the tool
+ * output itself, and what it reads is appended to the text sent to the cloud model and cached, so anything else
+ * (source, notes, keys) is never read.
+ */
+const EVIDENCE_FILES: readonly RegExp[] = [
+  /^package\.json$/, /^package-lock\.json$/, /^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^yarn\.lock$/,
+  /^tsconfig(?:\.[\w-]+)?\.json$/, /^[\w-]+\.config\.(?:js|cjs|mjs|ts)$/,
+  /^go\.(?:mod|sum)$/, /^Cargo\.(?:toml|lock)$/,
+  /^pyproject\.toml$/, /^requirements(?:[\w.-]*)\.txt$/, /^Pipfile(?:\.lock)?$/, /^poetry\.lock$/,
+  /^Gemfile(?:\.lock)?$/, /^composer\.(?:json|lock)$/,
+  /^pom\.xml$/, /^(?:build|settings)\.gradle(?:\.kts)?$/,
+  /^Makefile$/, /^Dockerfile$/, /^(?:docker-)?compose(?:[\w.-]*)\.ya?ml$/,
+];
+
+/** A name that may hold a secret even when it matches EVIDENCE_FILES (`secrets.config.js`). */
+const SECRET_LOOKING = /env|secret|credential|passw|key|token|\.pem$|\.p12$|\.pfx$/i;
+
+/** True when every part of a workspace-relative path is safe to read and the file is a known project file. */
+function isEvidenceFile(relative: string): boolean {
+  const parts = relative.split(path.sep);
+  if (parts.some(part => part === '' || part.startsWith('.') || SECRET_LOOKING.test(part))) return false;
+  const name = parts[parts.length - 1];
+  return EVIDENCE_FILES.some(pattern => pattern.test(name));
+}
+
+/**
  * The first EVIDENCE_MAX_LINES lines of a workspace file the brain model named, or none. The path is
- * model-chosen, so one that resolves outside the workspace (`../`, an absolute path) is refused.
+ * model-chosen, so it is read only when it is a known project file (EVIDENCE_FILES) and, with every symlink
+ * followed, still inside the workspace: `../`, an absolute path, a dotfile such as `.env`, or a link out of the
+ * workspace is refused. Both the name asked for and the real file must pass.
  */
 export async function readWorkspaceLines(params: { rootPath: string; pattern: string }): Promise<string[]> {
   const { rootPath, pattern } = params;
+  const allowed = (root: string, target: string) => {
+    const relative = path.relative(root, target);
+    return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative) && isEvidenceFile(relative);
+  };
   const root = path.resolve(rootPath);
-  const target = path.resolve(root, pattern);
-  const relative = path.relative(root, target);
-  if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) return [];
+  if (!allowed(root, path.resolve(root, pattern))) return [];
   try {
+    const realRoot = await fs.realpath(root);
+    const target = await fs.realpath(path.resolve(root, pattern));
+    if (!allowed(realRoot, target)) return [];
     const content = await fs.readFile(target, 'utf-8');
     // Single `\n`: splitting on the two characters backslash-n never matched, so the whole
     // file arrived as ONE element and the line cap silently did nothing.
@@ -130,15 +180,36 @@ async function getPreserveList(): Promise<RegExp[]> {
 }
 
 
-/** Which class of failure an SLM stage hit; null means it succeeded. */
-type SlmErrorKind = 'timeout' | 'format' | 'transport' | 'unknown' | null;
+/**
+ * Which class of failure an SLM stage hit; null means it succeeded. `budget`: the stage was still running when
+ * MCP_CONDITION_BUDGET_MS ran out (withinBudget), so the text went out as it stood.
+ */
+type SlmErrorKind = 'timeout' | 'format' | 'transport' | 'unknown' | 'budget' | null;
 
 const SLM_ERROR_NOTES: Record<NonNullable<SlmErrorKind>, string> = {
   timeout: 'The local model exceeded SLM_TIMEOUT_MS. Raise the budget or use a smaller model.',
   format: 'The local model returned output that could not be parsed. Try a larger or more instruction-following model.',
   transport: 'The local model could not be reached. Check that Ollama is running at OLLAMA_HOST.',
   unknown: 'The local model failed for an unrecognised reason. See stderr for details.',
+  budget: 'Conditioning ran past MCP_CONDITION_BUDGET_MS, so this result was sent as it stood. Raise the budget or use a smaller model.',
 };
+
+/** Thrown by withinBudget once the conditioning budget has run out. */
+class ConditionBudgetExceeded extends Error {}
+
+/**
+ * Starts one conditioning stage and settles with it, or rejects with ConditionBudgetExceeded as soon as `signal`
+ * ends, whichever comes first; a stage is not started once it has ended. The stage is not awaited past that: its
+ * local-model calls end through the same signal (SLM.withSignal), so what is left of it fails at once.
+ */
+function withinBudget<T>(signal: AbortSignal, stage: () => Promise<T>): Promise<T> {
+  if (signal.aborted) return Promise.reject(new ConditionBudgetExceeded());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new ConditionBudgetExceeded());
+    signal.addEventListener('abort', onAbort, { once: true });
+    stage().then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
 
 /**
  * The `# Note` sections that report this call's local-model failures, or ''. They describe one call only, so
@@ -203,30 +274,34 @@ function emitConditionEvent(params: {
   if (errorKinds?.resolver) meta.resolver_error = errorKinds.resolver;
   if (resolver) meta.resolver = resolver;
 
-  writeEvent({
-    ts: new Date().toISOString(),
-    layer: 'mcp',
-    // randomUUID, not Date.now()+short random: the old id could collide within the same
-    // millisecond, and INSERT OR REPLACE on the request_id PK then silently dropped a row.
-    request_id: `cond_${crypto.randomUUID()}`,
-    session_id: args?.sessionId ? String(args.sessionId) : (args?.session_id ? String(args.session_id) : undefined),
-    skill: args?.skillName ? String(args.skillName) : undefined,
-    route: 'condition',
-    is_local_call: 1,
-    slm_model: CONFIG.SLM_GATE_MODEL,
-    api_model: args?.model ? String(args.model) : undefined,
-    agent: args?.agent ? String(args.agent) : undefined,
-    in_tok: Math.round(text.length / CHARS_PER_TOKEN),
-    out_tok: Math.round(conditioned.length / CHARS_PER_TOKEN),
-    api_in_tok: 0,
-    api_out_tok: 0,
-    cost_usd: 0,
-    // A cache hit does no SLM work; charging it the wall-clock time would inflate latency stats.
-    slm_latency_s: cacheHit ? 0 : (Date.now() - startTime) / 1000,
-    api_latency_s: 0,
-    slm_gate: 'on',
-    meta: Object.keys(meta).length > 0 ? JSON.stringify(meta) : undefined,
-  });
+  try {
+    writeEvent({
+      ts: new Date().toISOString(),
+      layer: 'mcp',
+      // randomUUID, not Date.now()+short random: the old id could collide within the same
+      // millisecond, and INSERT OR REPLACE on the request_id PK then silently dropped a row.
+      request_id: `cond_${crypto.randomUUID()}`,
+      session_id: args?.sessionId ? String(args.sessionId) : (args?.session_id ? String(args.session_id) : undefined),
+      skill: args?.skillName ? String(args.skillName) : undefined,
+      route: 'condition',
+      is_local_call: 1,
+      slm_model: CONFIG.SLM_GATE_MODEL,
+      api_model: args?.model ? String(args.model) : undefined,
+      agent: args?.agent ? String(args.agent) : undefined,
+      in_tok: Math.round(text.length / CHARS_PER_TOKEN),
+      out_tok: Math.round(conditioned.length / CHARS_PER_TOKEN),
+      api_in_tok: 0,
+      api_out_tok: 0,
+      cost_usd: 0,
+      // A cache hit does no SLM work; charging it the wall-clock time would inflate latency stats.
+      slm_latency_s: cacheHit ? 0 : (Date.now() - startTime) / 1000,
+      api_latency_s: 0,
+      slm_gate: 'on',
+      meta: Object.keys(meta).length > 0 ? JSON.stringify(meta) : undefined,
+    });
+  } catch (err) {
+    ledgerSkipped('ledger row dropped', err);
+  }
 }
 
 /**
@@ -263,10 +338,16 @@ export async function conditionPrompt(params: { text: string; task: string; root
     .digest('hex');
   const cacheKey = `condition_${hash}`;
   // A hit is served only while the repository state it relied on (decision files and the symbol index) is
-  // unchanged; rows without dependencies are served as before. The index is kept fresh on a timer, off the
-  // request path, so this compare sees a code edit within REPO_INDEX_REFRESH_MS rather than at once.
-  if (CONFIG.REPO_INDEX && rootUri) keepRepoIndexFresh(rootPathOf(rootUri));
-  const cached = cacheDepsFresh(cacheKey, { statMtime: depValue }) ? cacheGet(cacheKey) : null;
+  // unchanged; rows without dependencies are served as before. The index is refreshed here, before this compare
+  // and every later read of it in this call, at most once per REPO_INDEX_REFRESH_MS, so a code edit is seen by
+  // the first call at least that long after the previous refresh rather than at once.
+  if (CONFIG.REPO_INDEX && rootUri) refreshRepoIndexIfOld(rootPathOf(rootUri));
+  let cached: string | null = null;
+  try {
+    cached = cacheDepsFresh(cacheKey, { statMtime: depValue }) ? cacheGet(cacheKey) : null;
+  } catch (err) {
+    ledgerSkipped('conditioning cache not read', err);
+  }
   if (cached) {
     // A cache hit is the BEST outcome — full compression at zero SLM compute — yet it used
     // to return before any writeEvent, making it invisible to every metric and biasing all
@@ -278,7 +359,12 @@ export async function conditionPrompt(params: { text: string; task: string; root
   // A semantic hit returns before the resolver runs and cannot carry a memory dependency, so it is skipped
   // whenever a usable conversation memory exists.
   if (CONFIG.SEMCACHE && !conversation.row) {
-    const semCached = await checkSemanticCache(text, rootUri ? rootPathOf(rootUri) : undefined);
+    let semCached: unknown = null;
+    try {
+      semCached = await checkSemanticCache(text, rootUri ? rootPathOf(rootUri) : undefined);
+    } catch (err) {
+      ledgerSkipped('semantic cache not read', err);
+    }
     if (semCached && typeof semCached === 'string') {
       emitConditionEvent({ text, conditioned: semCached, args, startTime, cacheHit: 'semantic', fidelity: { mode: 'cache_hit' } });
       return semCached + existingCodeFor({ rootUri, task });
@@ -287,20 +373,33 @@ export async function conditionPrompt(params: { text: string; task: string; root
 
   const preserveList = await getPreserveList();
 
+  // Steps 2 to 4 share one time budget, MCP_CONDITION_BUDGET_MS. The resolver alone makes many sequential
+  // local-model calls of up to SLM_TIMEOUT_MS each, so a stuck model could hold one tool call for minutes. Past
+  // the budget the text goes out as it stands, and every local-model call still running is aborted: they all go
+  // through `slm`, whose requests end with the budget.
+  const budget = new AbortController();
+  const budgetTimer = setTimeout(() => budget.abort(), CONFIG.MCP_CONDITION_BUDGET_MS);
+  budgetTimer.unref();
+  const slm = slmClient.withSignal(budget.signal);
+
   // 2. Distill (the compressor is shared with the model gate; see compressNarrativeRun). The brain model
   // checks every shortened prose run against the requirement sentences the code listed: the skill fidelity guard.
-  const slmFunc = (t: string, taskDesc?: string) => compressNarrativeRun({ slm: slmClient, text: t, task: taskDesc });
-  const verify: FidelityVerify = ({ inventory, compressed }) => checkKept({ slm: slmClient, inventory, compressed });
+  const slmFunc = (t: string, taskDesc?: string) => compressNarrativeRun({ slm, text: t, task: taskDesc });
+  const verify: FidelityVerify = ({ inventory, compressed }) => checkKept({ slm, inventory, compressed });
 
   const startDistill = Date.now();
   let conditioned = text;
   let distillErrorKind: SlmErrorKind = null;
   let fidelity: FidelityStats | null = null;
   try {
-    ({ text: conditioned, fidelity } = await distillToolResultWithStats({ slm: slmFunc, text, task, toolName, args, preservePatterns: preserveList, verify }));
+    ({ text: conditioned, fidelity } = await withinBudget(budget.signal, () => distillToolResultWithStats({ slm: slmFunc, text, task, toolName, args, preservePatterns: preserveList, verify })));
   } catch (err: any) {
-    handleSlmError({ err, stage: 'pipeline:distill', model: CONFIG.SLM_GATE_MODEL });
-    distillErrorKind = classifySlmError(err);
+    if (err instanceof ConditionBudgetExceeded) {
+      distillErrorKind = 'budget';
+    } else {
+      handleSlmError({ err, stage: 'pipeline:distill', model: CONFIG.SLM_GATE_MODEL });
+      distillErrorKind = classifySlmError(err);
+    }
     conditioned = text;
   }
   log.info('pipeline', 'distill', { s: ((Date.now() - startDistill) / 1000).toFixed(1) });
@@ -308,10 +407,12 @@ export async function conditionPrompt(params: { text: string; task: string; root
   // Grounding and the resolver are gated on the same size as distillation: a result too small to distil is
   // also too small to carry open decisions worth several local-model calls.
   const worthConditioning = estimateTokens(text) >= (CONFIG.DISTILL_MIN_TOKENS ?? 500);
+  // A distillation cut by the budget leaves no time for the rest: the original goes out as it is.
+  const distilCut = distillErrorKind === 'budget';
 
   // 3. Ground
   let groundCtx = '';
-  if (rootUri && worthConditioning) {
+  if (rootUri && worthConditioning && !distilCut) {
     groundCtx = await scan(rootUri);
   }
 
@@ -327,29 +428,39 @@ export async function conditionPrompt(params: { text: string; task: string; root
   let resolverErrorKind: SlmErrorKind = null;
   // Slice 4: the resolver's prompt must fit the local context; a whole skill often does not.
   const skillContext = prepareSkillContext(text, CONFIG.RESOLVER_PROMPT_TOKENS);
-  if (worthConditioning) {
+  if (worthConditioning && !distilCut) {
     try {
-      resolveOut = await resolveAmbiguities({
-        slm: slmClient,
+      resolveOut = await withinBudget(budget.signal, () => resolveAmbiguities({
+        slm,
         fsRead: fsReadFn,
+        signal: budget.signal,
         skillText: skillContext.text,
         task,
         conversation: conversation.text,
         decided: conversation.decided,
         repoRoot: rootUri ? rootPathOf(rootUri) : undefined
-      });
+      }));
     } catch (err: any) {
-      handleSlmError({ err, stage: 'pipeline:resolver', model: CONFIG.SLM_BRAIN_MODEL });
-      resolverErrorKind = classifySlmError(err);
+      if (err instanceof ConditionBudgetExceeded) {
+        resolverErrorKind = 'budget';
+      } else {
+        handleSlmError({ err, stage: 'pipeline:resolver', model: CONFIG.SLM_BRAIN_MODEL });
+        resolverErrorKind = classifySlmError(err);
+      }
     }
     log.info('pipeline', 'resolver', { s: ((Date.now() - startResolver) / 1000).toFixed(1) });
   }
+  clearTimeout(budgetTimer);
+  // Past the budget the text is what it was when time ran out: the distilled text (or the original), with
+  // nothing appended and nothing cached (step 6).
+  const budgetCut = distillErrorKind === 'budget' || resolverErrorKind === 'budget';
+  if (budgetCut) log.warn('pipeline', 'conditioning ran past MCP_CONDITION_BUDGET_MS; the text goes out as it stands', { stage: distilCut ? 'distill' : 'resolver', budget_ms: CONFIG.MCP_CONDITION_BUDGET_MS });
 
   // Append findings to the conditioned output.
   // NOTE: single `\n` inside these template literals. `\\n` emits the two characters backslash-n,
   // so every appended section used to arrive at the cloud model as one unbroken line littered
   // with literal "\n" — markdown the model then had to read through.
-  if (groundCtx) {
+  if (groundCtx && !budgetCut) {
     conditioned += `\n\n# Environment Context\n${groundCtx}`;
   }
 
@@ -406,16 +517,26 @@ export async function conditionPrompt(params: { text: string; task: string; root
   // hit, so one brief Ollama outage told agents for days that Ollama was down while it ran
   // fine. The notes are therefore appended on the return path below, after caching, like
   // the existing-code section. Do not move them back into `conditioned` before this step.
-  if (!distillErrorKind) {
-    cacheSet(cacheKey, conditioned);
-    // The repository state this result relied on (decision files, the symbol index); a change makes the next call a miss.
-    writeCacheDeps(cacheKey, [
-      ...(resolveOut.dependencies ?? []),
-      // The conversation memory this result read: a newer fold recomputes it (depValue resolves `memory:`).
-      ...(conversation.row ? [{ path: `memory:${conversation.row.key}`, mtime: new Date(conversation.row.folded_at).getTime(), expiresAt: null }] : []),
-    ]);
-    if (CONFIG.SEMCACHE) {
-      await setSemanticCache({ text, response: conditioned, rootPath: rootUri ? rootPathOf(rootUri) : undefined });
+  //
+  // A distillation that kept a run verbatim because the local model failed on it returns normally, with the
+  // failure in `fidelity.errors`: cached, the unshrunk text would be an exact hit on every later identical
+  // call until PROMPT_VERSION changes. Skipping the write makes the next call shrink again.
+  // A budget-cut result is not cached either: the next identical call gets the whole budget again.
+  const shrinkFailed = (fidelity?.errors.length ?? 0) > 0;
+  if (!distillErrorKind && !shrinkFailed && !budgetCut) {
+    try {
+      cacheSet(cacheKey, conditioned);
+      // The repository state this result relied on (decision files, the symbol index); a change makes the next call a miss.
+      writeCacheDeps(cacheKey, [
+        ...(resolveOut.dependencies ?? []),
+        // The conversation memory this result read: a newer fold recomputes it (depValue resolves `memory:`).
+        ...(conversation.row ? [{ path: `memory:${conversation.row.key}`, mtime: new Date(conversation.row.folded_at).getTime(), expiresAt: null }] : []),
+      ]);
+      if (CONFIG.SEMCACHE) {
+        await setSemanticCache({ text, response: conditioned, rootPath: rootUri ? rootPathOf(rootUri) : undefined });
+      }
+    } catch (err) {
+      ledgerSkipped('conditioning cache not written', err);
     }
   }
 

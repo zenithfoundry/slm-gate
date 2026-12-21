@@ -81,7 +81,9 @@ function isStale(health: GateHealth): boolean {
 export function probeGate(params: { port?: number; timeoutMs?: number } = {}): Promise<GateProbe> {
   const port = params.port ?? CONFIG.MODEL_GATE_PORT;
   return new Promise(resolve => {
-    const req = http.get({ host: '127.0.0.1', port, path: HEALTH_PATH, timeout: params.timeoutMs ?? 1000 }, res => {
+    // agent: false — a fresh connection every time. Node's default agent keeps connections alive, and a probe that
+    // reused one from a gate that has since stopped would get a reset ('other') instead of a refusal ('nothing').
+    const req = http.get({ host: '127.0.0.1', port, path: HEALTH_PATH, timeout: params.timeoutMs ?? 1000, agent: false }, res => {
       const chunks: Buffer[] = [];
       res.on('data', chunk => chunks.push(chunk));
       res.on('end', () => {
@@ -256,8 +258,9 @@ export async function stopModelGate(params: { port?: number } = {}): Promise<Gat
   } catch {
     // Already gone.
   }
+  // Until the port is free: a gate busy shutting down may not answer within the probe's time, which reads as 'other'.
   const deadline = Date.now() + 5000;
-  while (Date.now() < deadline && (await probeGate({ port: params.port, timeoutMs: 300 })).kind === 'slm-gate') {
+  while (Date.now() < deadline && (await probeGate({ port: params.port, timeoutMs: 300 })).kind !== 'nothing') {
     await new Promise(resolve => setTimeout(resolve, 200));
   }
   return probe.health;

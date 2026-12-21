@@ -73,6 +73,8 @@ jest.unstable_mockModule('@modelcontextprotocol/sdk/client/index.js', () => ({
     connect: jest.fn<() => Promise<void>>().mockResolvedValue(),
     request: toolboxRequest,
     getInstructions: () => 'Toolbox says hello.',
+    getServerCapabilities: () => ({ tools: {} }),
+    setNotificationHandler: () => {},
   })),
 }));
 
@@ -390,7 +392,7 @@ describe('MCP gate: own tools and the toolbox behind it', () => {
     const call = (server as any)._requestHandlers.get(CallToolRequestSchema.shape.method.value);
     return {
       list: async () => (await list({ method: 'tools/list' }, {})).tools.map((t: any) => t.name) as string[],
-      call: async (name: string, args: Record<string, unknown>) => (await call({ method: 'tools/call', params: { name, arguments: args } }, {})).content[0].text as string,
+      call: async (name: string, args: Record<string, unknown>) => (await call({ method: 'tools/call', params: { name, arguments: args } }, { signal: new AbortController().signal })).content[0].text as string,
     };
   };
   const lines = Array.from({ length: 400 }, (_, i) => i % 50 === 0 ? `## Part ${i / 50}` : i === 330 ? 'ANSWER-HERE: reviews are answered within 30 min during working hours.' : `line ${i}: ${'prose about the workflow '.repeat(3)}`);

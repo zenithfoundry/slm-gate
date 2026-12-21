@@ -29,7 +29,7 @@ jest.unstable_mockModule('../../src/resolver/index.js', () => ({
 jest.unstable_mockModule('../../src/mcp-gate/ground.js', () => ({ scan: async () => '' }));
 const checkSemanticCache = jest.fn(async () => null);
 jest.unstable_mockModule('../../src/cache/index.js', () => ({ checkSemanticCache, setSemanticCache: async () => undefined }));
-jest.unstable_mockModule('../../src/models/slm.js', () => ({ SLM: class {} }));
+jest.unstable_mockModule('../../src/models/slm.js', () => ({ SLM: class { withSignal() { return this; } } }));
 
 const { CONFIG } = await import('../../src/config.js');
 const { conditionPrompt } = await import('../../src/mcp-gate/pipeline.js');

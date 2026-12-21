@@ -13,7 +13,7 @@
 import Database from 'better-sqlite3';
 import { CONFIG } from '../config.js';
 import { isEntryPoint } from '../utils/entry-point.js';
-import { perEventBaselineTokens, perEventTokensSaved, type LedgerEvent } from './index.js';
+import { perEventBaselineTokens, perEventTokensSaved, usableLedgerPath, type LedgerEvent } from './index.js';
 
 export interface SavingsRow {
   /** UTC day, YYYY-MM-DD, or 'all-time'. */
@@ -47,7 +47,7 @@ export function savingsByDay(events: LedgerEvent[]): SavingsRow[] {
 }
 
 function report(): void {
-  const db = new Database(CONFIG.LEDGER_PATH, { readonly: true, fileMustExist: true });
+  const db = new Database(usableLedgerPath(), { readonly: true, fileMustExist: true });
   let events: LedgerEvent[];
   try {
     events = db.prepare('SELECT * FROM events ORDER BY ts').all() as LedgerEvent[];

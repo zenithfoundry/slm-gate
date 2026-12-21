@@ -6,10 +6,20 @@ import { Ollama } from 'ollama';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import { CONFIG } from '../config.js';
+import { keySafeAt } from '../utils/local-only.js';
 import { SlmFormatError } from './helpers.js';
 
 function stripThinkTags(text: string): string {
   return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+}
+
+/**
+ * The Authorization header for an OpenAI-compatible host (SLM_PROVIDER=openai), or none. CLOUD_API_KEY goes only
+ * over https or to this computer (keySafeAt). The gates refuse to start with any other OLLAMA_HOST
+ * (src/cloud-key.ts); this keeps the key off the network for anything else that makes the call.
+ */
+function cloudKeyHeader(): Record<string, string> {
+  return CONFIG.CLOUD_API_KEY && keySafeAt(CONFIG.OLLAMA_HOST) ? { Authorization: `Bearer ${CONFIG.CLOUD_API_KEY}` } : {};
 }
 
 /**
@@ -24,10 +34,33 @@ function fetchWithTimeout(input: string | URL | Request, init?: RequestInit): Pr
   return fetch(input, { ...init, signal });
 }
 
+/** fetchWithTimeout, also ended when the caller's `signal` ends (SLM.withSignal). */
+function fetchUntil(signal: AbortSignal): typeof fetchWithTimeout {
+  return (input, init) => fetchWithTimeout(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal });
+}
+
 export class SLM {
   private client: Ollama;
-  constructor(client?: Ollama) {
-    this.client = client || new Ollama({ host: CONFIG.OLLAMA_HOST, fetch: fetchWithTimeout });
+  /** The caller's deadline: ends every request of this client early, beside SLM_TIMEOUT_MS (withSignal). */
+  private readonly signal?: AbortSignal;
+  constructor(client?: Ollama, signal?: AbortSignal) {
+    this.signal = signal;
+    this.client = client || new Ollama({ host: CONFIG.OLLAMA_HOST, fetch: signal ? fetchUntil(signal) : fetchWithTimeout });
+  }
+
+  /**
+   * A client, on the default transport, whose every request also ends when `signal` does. For a caller with a
+   * deadline of its own (the MCP gate's conditioning budget): a generation it stopped waiting for is cut off
+   * instead of holding the local model, and every later call through this client fails at once.
+   */
+  withSignal(signal: AbortSignal): SLM {
+    return new SLM(undefined, signal);
+  }
+
+  /** One request's signal on the OpenAI-compatible path: SLM_TIMEOUT_MS, ended sooner by the caller's signal. */
+  private requestSignal(): AbortSignal {
+    const timeout = AbortSignal.timeout(CONFIG.SLM_TIMEOUT_MS);
+    return this.signal ? AbortSignal.any([this.signal, timeout]) : timeout;
   }
 
   /**
@@ -90,7 +123,7 @@ export class SLM {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(CONFIG.CLOUD_API_KEY && { 'Authorization': `Bearer ${CONFIG.CLOUD_API_KEY}` })
+            ...cloudKeyHeader(),
           },
           body: JSON.stringify({
             model,
@@ -106,7 +139,7 @@ export class SLM {
               }
             }
           }),
-          signal: AbortSignal.timeout(CONFIG.SLM_TIMEOUT_MS)
+          signal: this.requestSignal()
         });
         
         if (!response.ok) {
@@ -181,7 +214,7 @@ export class SLM {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(CONFIG.CLOUD_API_KEY && { 'Authorization': `Bearer ${CONFIG.CLOUD_API_KEY}` })
+          ...cloudKeyHeader(),
         },
         body: JSON.stringify({
           model,
@@ -189,7 +222,7 @@ export class SLM {
           temperature,
           ...(maxTokens !== undefined && { max_tokens: maxTokens })
         }),
-        signal: AbortSignal.timeout(CONFIG.SLM_TIMEOUT_MS)
+        signal: this.requestSignal()
       });
       if (!response.ok) {
         throw new Error(`OpenAI API error: ${response.statusText}`);
@@ -261,7 +294,7 @@ export class SLM {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(CONFIG.CLOUD_API_KEY && { 'Authorization': `Bearer ${CONFIG.CLOUD_API_KEY}` })
+          ...cloudKeyHeader(),
         },
         body: JSON.stringify({
           model,

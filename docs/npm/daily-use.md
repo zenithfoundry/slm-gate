@@ -48,7 +48,7 @@ until a second check, a minute later, finds it still there.
 | Command | Does |
 | :--- | :--- |
 | `slm-gate doctor` | The health check above |
-| `slm-gate config` | Prints every setting in effect (keys hidden) |
+| `slm-gate config` | Prints every setting in effect (keys hidden, and the values of the toolbox's own `DOWNSTREAM_MCP` headers and env) |
 | `slm-gate start`, `stop`, `restart` | Starts or stops the background model gate. `stop` lasts until `start`, `restart` or a reboot; coding tools pointed at the gate cannot reach their provider meanwhile. Run `restart` after changing a setting or upgrading. |
 | `slm-gate serve` | Runs the model gate in this terminal instead, to watch its log |
 | `slm-gate memory` | What the gate remembers of each conversation (below) |
@@ -115,8 +115,10 @@ API-first. The primary product boundary is the MCP protocol and the wire formats
 The question is matched against the titles and bodies of your decision files (full-text search in the ledger, no
 embeddings), the brain model confirms the decision really answers it, and the answer goes through the same risk
 gate as every answer read from your code: a security or destructive question is never auto-applied from a file.
-A file with a `human:` `verified_by` line that is not past `stale_after` is applied, with the file name and who
-verified it printed next to the answer; any other file is only offered as a recommendation. Editing a decision
+A file whose `verified_by` line is `human:<name>`, with `<name>` your user name on this computer (or one listed in
+`DECISIONS_TRUSTED_BY`), and that is not past `stale_after` is applied, with the file name and who verified it
+printed next to the answer. Any other file is only offered as a recommendation: a repository you clone can write
+any name into its files, so one that names someone else is shown as "claims verified by", never as verified. Editing a decision
 file makes the next run recompute instead of using its cache. Commit the folder with the repository.
 
 ## Learned protections: a lost sentence is never lost twice

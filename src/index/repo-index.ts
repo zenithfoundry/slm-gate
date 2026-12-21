@@ -14,11 +14,13 @@
  *     fresh on each call and never cached.
  *
  * File list: `git ls-files` when the root is a git checkout (so .gitignore is honoured), else a walk that skips
- * the usual build folders. Only source files of the four supported languages are read.
+ * the usual build folders and stops at MAX_WALK_FILES files. Only source files of the four supported languages
+ * are read.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { log } from '../log.js';
 import { bumpRepoIndexRevision, deleteRepoFile, repoFileMtimes, repoIndexRevision, replaceRepoFileSymbols, searchRepoSymbols } from '../ledger/index.js';
 
 /** Source files the extractor understands. */
@@ -29,6 +31,11 @@ const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'out', 'outp
 const REFRESH_DEBOUNCE_MS = 5000;
 /** Largest source file read; bigger ones are almost always generated. */
 const MAX_FILE_BYTES = 512 * 1024;
+/**
+ * The most files a non-git walk looks at. The walk is synchronous, so a huge tree (a home folder opened as the
+ * workspace) would otherwise hold the gate for as long as it takes; past this the files seen so far are indexed.
+ */
+export const MAX_WALK_FILES = 20_000;
 
 export interface RepoSymbol {
   path: string;
@@ -99,30 +106,53 @@ export function extractSymbols(file: string, text: string): RepoSymbol[] {
   return out;
 }
 
-/** Relative paths of the repo's source files: git's view when it is a checkout, else a walk. */
-export function listRepoFiles(root: string): string[] {
+/** Roots whose walk was already reported as cut short, so the warning is logged once per root. */
+const walkCapReported = new Set<string>();
+
+/**
+ * Every file under the root outside SKIP_DIRS, relative to it, stopping at `limit` files (logged once per root).
+ * Symlinks are not followed.
+ */
+function walkFiles(root: string, limit: number): string[] {
+  const files: string[] = [];
+  let capped = false;
+  const walk = (dir: string) => {
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (capped) return;
+      if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name)) walk(path.join(dir, entry.name)); }
+      else if (entry.isFile()) {
+        if (files.length >= limit) { capped = true; return; }
+        files.push(path.relative(root, path.join(dir, entry.name)));
+      }
+    }
+  };
+  walk(root);
+  if (capped && !walkCapReported.has(root)) {
+    walkCapReported.add(root);
+    log.warn('repo-index', `stopped the file walk at ${limit} files (not a git checkout); the rest of this folder is not indexed`, { root });
+  }
+  return files;
+}
+
+/**
+ * Relative paths of the repo's source files: git's view when it is a checkout, else a walk of at most
+ * `maxWalkFiles` files (MAX_WALK_FILES).
+ */
+export function listRepoFiles(root: string, options: { maxWalkFiles?: number } = {}): string[] {
   let files: string[] | null = null;
   if (fs.existsSync(path.join(root, '.git'))) {
     try {
       // A git that hangs (a lock, a slow network mount) falls through to the walk instead of holding the tool call.
-      files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 10_000 })
+      // core.fsmonitor off: a repository's own config could otherwise name a program for git to run.
+      files = execFileSync('git', ['-c', 'core.fsmonitor=false', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 10_000 })
         .split('\0').filter(Boolean);
     } catch {
       files = null;
     }
   }
-  if (files === null) {
-    files = [];
-    const walk = (dir: string) => {
-      let entries: fs.Dirent[];
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-      for (const entry of entries) {
-        if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name)) walk(path.join(dir, entry.name)); }
-        else if (entry.isFile()) files!.push(path.relative(root, path.join(dir, entry.name)));
-      }
-    };
-    walk(root);
-  }
+  if (files === null) files = walkFiles(root, options.maxWalkFiles ?? MAX_WALK_FILES);
   return files.filter(f => SOURCE_EXT.has(path.extname(f)) && !f.split(path.sep).some(part => SKIP_DIRS.has(part))).sort();
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { CONFIG_ENV_KEYS, envSchema, withoutSlmGateSettings } from '../../src/config.js';
+import { CONFIG, CONFIG_ENV_KEYS, envSchema, printableConfig, withoutSlmGateSettings } from '../../src/config.js';
 
 /** The error as anyone would see it: its message and its structured issues. */
 function errorText(result: ReturnType<typeof envSchema.safeParse>): string {
@@ -57,5 +57,23 @@ describe('SLM_PIN_COEXIST', () => {
 
   it('trims each name in a spaced list and drops empty entries', () => {
     expect(coexist(' gpt-oss:120b , qwen3-coder ,, ')).toEqual(['gpt-oss:120b', 'qwen3-coder']);
+  });
+});
+
+describe('slm-gate config, as printed', () => {
+  it("shows the names of the toolbox's own headers and env, never their values", () => {
+    const http = JSON.stringify(printableConfig({ ...CONFIG, DOWNSTREAM_MCP: { url: 'https://toolbox.test/mcp', headers: { Authorization: 'Bearer S3CRET-HEADER' } } }));
+    expect(http).not.toContain('S3CRET-HEADER');
+    expect(http).toContain('"Authorization":"<SET>"');
+    const command = JSON.stringify(printableConfig({ ...CONFIG, DOWNSTREAM_MCP: { command: 'toolbox', args: ['serve'], env: { TOOLBOX_TOKEN: 'S3CRET-ENV' } } }));
+    expect(command).not.toContain('S3CRET-ENV');
+    expect(command).toContain('"TOOLBOX_TOKEN":"<SET>"');
+    expect(command).toContain('"args":["serve"]');
+  });
+
+  it('shows every key and token as <SET> or <UNSET>', () => {
+    const printed = printableConfig({ ...CONFIG, CLOUD_API_KEY: 'sk-cloud', LLM_GATE_CLIENT_TOKEN: '' });
+    expect(printed.CLOUD_API_KEY).toBe('<SET>');
+    expect(printed.LLM_GATE_CLIENT_TOKEN).toBe('<UNSET>');
   });
 });

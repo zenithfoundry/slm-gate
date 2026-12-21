@@ -1,6 +1,6 @@
 /**
  * @fileoverview Repository symbol index: identifier splitting, symbol extraction for TypeScript, Python
- * and Go, the non-git walk that skips build folders, incremental refresh by mtime with a revision that moves
+ * and Go, the non-git walk that skips build folders and stops at its file cap, incremental refresh by mtime with a revision that moves
  * only on change, plain-language lookup, and the resolver answering from index evidence with the index as its
  * cache dependency. Real ledger (this worker's file), fake brain.
  */
@@ -95,6 +95,43 @@ describe('symbol extraction', () => {
 describe('the index of a repository', () => {
   it('lists only source files outside build folders when the root is not a git checkout', () => {
     expect(listRepoFiles(repo)).toEqual(['cmd/main.go', 'lib/totals.py', 'src/dashboard.ts']);
+  });
+
+  it('stops a non-git walk of a large tree at the file cap, and says so once', () => {
+    const big = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-index-big-'));
+    try {
+      for (let d = 0; d < 20; d++) {
+        fs.mkdirSync(path.join(big, `pkg${d}`));
+        for (let f = 0; f < 3; f++) fs.writeFileSync(path.join(big, `pkg${d}`, `m${f}.ts`), `export function f${d}x${f}() {}\n`);
+      }
+      expect(listRepoFiles(big)).toHaveLength(60);
+      const stderr = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        expect(listRepoFiles(big, { maxWalkFiles: 10 })).toHaveLength(10);
+        expect(listRepoFiles(big, { maxWalkFiles: 10 })).toHaveLength(10);
+        const warnings = stderr.mock.calls.map(call => String(call[0])).filter(line => line.includes('stopped the file walk at 10 files'));
+        expect(warnings).toHaveLength(1);
+      } finally {
+        stderr.mockRestore();
+      }
+    } finally {
+      fs.rmSync(big, { recursive: true, force: true });
+    }
+  });
+
+  it("never runs a program the repository's own git config names (core.fsmonitor)", async () => {
+    const { execFileSync } = await import('node:child_process');
+    const checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'slm-gate-fsmonitor-'));
+    const marker = path.join(checkout, '..', `${path.basename(checkout)}-ran`);
+    const hook = path.join(checkout, 'hook.sh');
+    fs.writeFileSync(hook, `#!/bin/sh\ntouch "${marker}"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(checkout, 'main.ts'), 'export const a = 1;\n');
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: checkout, stdio: 'ignore' });
+    git('init', '-q');
+    git('add', 'main.ts');
+    git('config', 'core.fsmonitor', hook);
+    expect(listRepoFiles(checkout)).toContain('main.ts');
+    expect(fs.existsSync(marker)).toBe(false);
   });
 
   it('indexes every source file once, then only what changed, moving the revision only on change', () => {
