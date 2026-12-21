@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/zenithfoundry/slm-gate",
       "provider": "github",
-      "revision": "c8036c94bbb0ce932baf2db746de5000d95c29c9"
+      "revision": "6ad9030c97b3333af1cc6987669bb28a0f33ed6f"
     }
   },
   "participants": [
@@ -28,20 +28,20 @@
       "sources": [
         {
           "path": "src/llm-gate/server.ts",
-          "line": 176,
-          "end_line": 233,
+          "line": 180,
+          "end_line": 279,
           "label": "one request, start to finish"
         },
         {
           "path": "src/llm-gate/server.ts",
-          "line": 267,
-          "end_line": 271,
+          "line": 313,
+          "end_line": 318,
           "label": "this computer only"
         },
         {
           "path": "src/llm-gate/forward.ts",
-          "line": 83,
-          "end_line": 118,
+          "line": 107,
+          "end_line": 150,
           "label": "four formats, one provider each"
         }
       ]
@@ -54,8 +54,8 @@
       "sources": [
         {
           "path": "src/llm-gate/forward.ts",
-          "line": 119,
-          "end_line": 161,
+          "line": 228,
+          "end_line": 277,
           "label": "headers forwarded, reply piped"
         }
       ]
@@ -68,14 +68,14 @@
       "sources": [
         {
           "path": "src/llm-gate/distill.ts",
-          "line": 228,
-          "end_line": 258,
+          "line": 232,
+          "end_line": 263,
           "label": "which results, within the budget"
         },
         {
           "path": "src/llm-gate/distill.ts",
-          "line": 92,
-          "end_line": 113,
+          "line": 88,
+          "end_line": 118,
           "label": "file reads never shrink"
         }
       ]
@@ -88,31 +88,20 @@
       "sources": [
         {
           "path": "src/llm-gate/distill.ts",
-          "line": 160,
-          "end_line": 190,
+          "line": 139,
+          "end_line": 146,
           "label": "the gate model shortens"
         },
         {
-          "path": "src/llm-gate/memory.ts",
-          "line": 194,
-          "label": "the brain model folds"
-        },
-        {
-          "path": "src/models/slm.ts",
-          "line": 166,
-          "end_line": 169,
-          "label": "a missing model loads on the call"
-        },
-        {
           "path": "src/models/pin.ts",
-          "line": 76,
+          "line": 77,
           "end_line": 90,
-          "label": "minute check: unload strangers, never warm"
+          "label": "minute check: unload strangers only"
         },
         {
           "path": "src/models/pin.ts",
-          "line": 139,
-          "end_line": 147,
+          "line": 134,
+          "end_line": 148,
           "label": "warm at start only"
         }
       ]
@@ -137,8 +126,8 @@
         },
         {
           "path": "src/ledger/events.ts",
-          "line": 247,
-          "end_line": 300,
+          "line": 249,
+          "end_line": 276,
           "label": "writeEvent"
         }
       ]

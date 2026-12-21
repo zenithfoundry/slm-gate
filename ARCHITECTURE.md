@@ -53,7 +53,7 @@ The system consists of two independently-runnable middleware layers plus one sha
      - `distill.ts`: the model gate's shrink decisions (one per result, resent every turn), the distillation feedback rows and the tool-pattern fidelity policy both gates consult.
    - The optional Langfuse mirror lives beside it in `src/langfuse/`: `format.ts` turns one row into the trace, generations and scores (pure), and `sink.ts` queues that payload in the same SQLite file at write time, in the row's own transaction and only while Langfuse is set up, and ships it every 15 s (both gates flush; repeatedly rejected rows are parked in a dead-letter table). `src/ledger/sync.ts` sends the history by hand.
 
-   ![The ledger folder after the split: the MCP gate writes rows and its own stores (elisions, cache-deps, protections) and reads decisions and the symbol index; the model gate writes rows, shrink decisions and the conversation memory; metrics, the dashboard and ledger:sync read the rows; each new row is formatted and queued for Langfuse and shipped every 15 s](docs/diagrams/ledger-modules.png)
+   ![The ledger folder after the split: the MCP gate writes rows and its own stores (elisions, cache-deps, protections) and reads decisions and the symbol index; the model gate writes rows, shrink decisions and the conversation memory; metrics, the dashboard and ledger:sync read the rows; with Langfuse keys set, each new row is formatted and queued for Langfuse and shipped every 15 s](docs/diagrams/ledger-modules.png)
 
    Explore it: [ledger-modules.html](docs/diagrams/ledger-modules.html) (open in a browser; nodes expand, paths can be traced).
 

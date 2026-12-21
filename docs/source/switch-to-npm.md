@@ -26,7 +26,7 @@ Install the program as [Install, step 1](../npm/install.md#1-install-the-program
 slm-gate --version
 ```
 
-It prints the version: 1.3.0 or higher. A "permission denied" error during the install? Follow
+It prints the version: 2.0.0 or higher. A "permission denied" error during the install? Follow
 [npm's guide](https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally), then
 run this step again.
 
