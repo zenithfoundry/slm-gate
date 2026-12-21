@@ -24,6 +24,8 @@ jest.unstable_mockModule('@modelcontextprotocol/sdk/client/index.js', () => ({
     connect: jest.fn<() => Promise<void>>().mockResolvedValue(),
     request: jest.fn(async (req: { method: string }) => (req.method === 'tools/list' ? { tools: [] } : undefined)),
     getInstructions: () => '',
+    getServerCapabilities: () => ({ tools: {} }),
+    setNotificationHandler: () => {},
   })),
 }));
 

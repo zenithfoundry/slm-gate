@@ -55,8 +55,10 @@ export function initCacheDb() {
 export async function getReferencedFilesHashes(text: string, rootPath?: string): Promise<Record<string, string>> {
   const hashes: Record<string, string> = {};
   
-  // Regex to extract standard file paths or file:// URIs
-  const regex = /(?:file:\/\/)?(\/?(?:[a-zA-Z0-9_\-\.]+\/)+[a-zA-Z0-9_\-\.]+)/g;
+  // Regex to extract standard file paths or file:// URIs. The lookbehind starts a path only where a run of
+  // path characters starts; without it every position inside a long run without a slash rescanned the run
+  // (time grew with the square of its length). It finds the same matches: a path never started mid-run.
+  const regex = /(?:file:\/\/)?(\/?(?<![a-zA-Z0-9_\-\.])(?:[a-zA-Z0-9_\-\.]+\/)+[a-zA-Z0-9_\-\.]+)/g;
   let match;
   const potentialPaths = new Set<string>();
   

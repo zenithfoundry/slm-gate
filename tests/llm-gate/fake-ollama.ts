@@ -10,7 +10,7 @@ import { AddressInfo } from 'node:net';
 export interface FakeOllama {
   url: string;
   /** `embedDelayMs` delays /api/embeddings (used by the semantic cache); `status` other than 200 makes every chat call fail. */
-  state: { answer: string; delayMs: number; status: number; embedDelayMs: number; structured: string | null };
+  state: { answer: string; delayMs: number; status: number; embedDelayMs: number; structured: string | null; models: string[] };
   calls: { kind: 'structured' | 'answer'; aborted: boolean }[];
   /** Every /api/chat request body, in order, so a test can see what the models were asked. */
   bodies: any[];
@@ -20,7 +20,8 @@ export interface FakeOllama {
 
 export async function startFakeOllama(): Promise<FakeOllama> {
   // `structured` answers any structured (JSON-format) call, such as a memory fold or an ask_elision answer.
-  const defaults = { answer: 'Hi! How can I help you today?', delayMs: 0, status: 200, embedDelayMs: 0, structured: null as string | null };
+  // `models` is what /api/tags lists as pulled (the start-up model check reads it).
+  const defaults = { answer: 'Hi! How can I help you today?', delayMs: 0, status: 200, embedDelayMs: 0, structured: null as string | null, models: [] as string[] };
   const state = { ...defaults };
   const calls: FakeOllama['calls'] = [];
   const bodies: any[] = [];
@@ -29,6 +30,11 @@ export async function startFakeOllama(): Promise<FakeOllama> {
     const chunks: Buffer[] = [];
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', () => {
+      if (req.url === '/api/tags') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ models: state.models.map(name => ({ name })) }));
+        return;
+      }
       if (req.url === '/api/embeddings') {
         const embed = () => {
           if (res.destroyed) return;

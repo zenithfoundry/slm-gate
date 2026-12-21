@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { CONFIG } from '../config.js';
-import { isLoopbackAddress } from '../utils/local-only.js';
+import { isLoopbackAddress, keySafeAt } from '../utils/local-only.js';
 import { CLIENT_TOKEN_HEADER, UpstreamKey, UpstreamRoute } from './forward.js';
 
 /**
@@ -53,14 +53,15 @@ export type UpstreamKeyDecision =
   | { action: 'refuse'; problem: string };
 
 /**
- * True when the client's x-llm-gate-token equals the configured token.
+ * True when the token a client sent equals the configured token: the model gate's x-llm-gate-token, and the MCP
+ * gate's bearer token in HTTP mode.
  *
  * How: both values are hashed with SHA-256, which makes them the same length (32 bytes) whatever their own
  * lengths, and the hashes are compared with timingSafeEqual, which takes the same time wherever they differ.
  * A plain `===` stops at the first wrong character, so timing many attempts could reveal the token a character
  * at a time, and comparing values of different lengths would reveal its length.
  */
-function tokenMatches(given: string | string[] | undefined, expected: string): boolean {
+export function tokenMatches(given: string | string[] | undefined, expected: string): boolean {
   // Missing, or not a single value: never a match. (Node passes a header sent twice as one string joined
   // with ", ", which cannot equal a token that has no spaces in it.)
   if (typeof given !== 'string') return false;
@@ -112,16 +113,6 @@ function keyHeaders(params: { key: UpstreamKey; value: string; headers: http.Inc
   if (key.scheme === 'bearer') return { authorization: `Bearer ${value}` };
   // Anthropic reads `x-api-key`, and refuses a request without an API version; the client's own version wins.
   return { 'x-api-key': value, ...(headers['anthropic-version'] === undefined ? { 'anthropic-version': ANTHROPIC_VERSION } : {}) };
-}
-
-/**
- * True when a key sent to this address cannot be read on the way: it is https (encrypted, and forward.ts checks
- * the certificate), or it is this computer (a local gateway or test stub), where it never crosses a network.
- */
-function keySafeAt(url: URL): boolean {
-  if (url.protocol === 'https:') return true;
-  const host = url.hostname.replace(/^\[|\]$/g, ''); // URL writes IPv6 hosts in brackets: [::1]
-  return host === 'localhost' || isLoopbackAddress(host);
 }
 
 /**

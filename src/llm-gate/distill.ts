@@ -44,8 +44,11 @@ const FILE_READERS = new Set(['cat', 'bat', 'less', 'more', 'head', 'tail', 'nl'
 // Words that run the program after them.
 const COMMAND_PREFIXES = new Set(['env', 'sudo', 'command', 'exec', 'time', 'nice', 'xargs']);
 
-/** Produces the distilled text for one tool result. The default runs distillToolResult; tests inject one. */
-export type DistillEngine = (params: { text: string; toolName: string; callArgs: unknown; kind: Kind }) => Promise<string>;
+/**
+ * Produces the distilled text for one tool result. The default runs distillToolResult; tests inject one.
+ * `canExpand`: the client has an expand_elision tool, so a cut original is worth keeping for it to read back.
+ */
+export type DistillEngine = (params: { text: string; toolName: string; callArgs: unknown; kind: Kind; canExpand: boolean }) => Promise<string>;
 
 export interface DistillStats {
   toolResults: number;
@@ -133,12 +136,13 @@ function toolNames(tools: unknown): string[] {
     .filter((name): name is string => typeof name === 'string');
 }
 
-const defaultEngine: DistillEngine = async ({ text, toolName, callArgs, kind }) => {
+const defaultEngine: DistillEngine = async ({ text, toolName, callArgs, kind, canExpand }) => {
   const client = (slm ??= new SLM());
   preserveList ??= buildPreserveList();
   const compress = (run: string, task?: string) => compressNarrativeRun({ slm: client, text: run, task });
-  // An empty task keeps the engine's own cache key the same on every turn.
-  return distillToolResult({ slm: compress, text, task: '', toolName: `${ENGINE_RULE[kind]}:${toolName}`, args: callArgs, preservePatterns: await preserveList });
+  // An empty task keeps the engine's own cache key the same on every turn. Without expand_elision the markers are
+  // rewritten away (decide), so the original is not stored: no row nobody can read.
+  return distillToolResult({ slm: compress, text, task: '', toolName: `${ENGINE_RULE[kind]}:${toolName}`, args: callArgs, preservePatterns: await preserveList, storeOriginal: canExpand });
 };
 
 /** One distillation per key at a time: a retried request joins the one already running. */
@@ -204,7 +208,7 @@ async function decide(params: {
   try {
     const distilled = await beforeDeadline(
       // Counted as a running local call so the memory fold waits for it (src/models/busy.ts).
-      distilOnce(key, () => track(engine({ text: result.text, toolName: result.toolName, callArgs: result.callArgs, kind }))),
+      distilOnce(key, () => track(engine({ text: result.text, toolName: result.toolName, callArgs: result.callArgs, kind, canExpand: expandHint }))),
       deadline,
     );
     text = expandHint ? distilled : rewriteElisionHint(distilled);
