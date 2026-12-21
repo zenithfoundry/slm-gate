@@ -7,7 +7,8 @@ and [Ollama](https://ollama.com/download) installed and running. Which models fi
 [Hardware](../reference/hardware.md).
 
 **Rather answer questions than follow steps?** Do step 1, then paste the
-[AI setup prompt](ai-assisted-setup.md) into any AI assistant. It does the rest with you.
+[AI setup prompt](ai-assisted-setup.md) into any AI assistant. It does the rest with you
+([what happens, step by step](install-flow.md)).
 **Using a git checkout today?** [Switch to npm](../source/switch-to-npm.md).
 
 ## 1. Install the program
@@ -89,10 +90,10 @@ the gate: [Connect your tool](connect-your-tool.md). Then restart the tool.
 **Without installing: npx.** Instead of steps 1 and 5, a tool can start `slm-gate` straight from npm:
 
 ```json
-"slm-gate": { "command": "npx", "args": ["-y", "@zenithfoundry/slm-gate@1", "mcp"] }
+"slm-gate": { "command": "npx", "args": ["-y", "@zenithfoundry/slm-gate@2", "mcp"] }
 ```
 
-Run the other commands as `npx -y @zenithfoundry/slm-gate@1 init` (and `doctor`). Step 2 is still needed:
+Run the other commands as `npx -y @zenithfoundry/slm-gate@2 init` (and `doctor`). Step 2 is still needed:
 the entry above only starts `slm-gate`, and the model gate it starts reads `~/.slm-gate/.env` alone
 ([Where settings come from](#where-settings-come-from)). npx may check npm first, so it starts a little
 slower; the global install starts faster and works offline.
@@ -163,8 +164,15 @@ DOWNSTREAM_MCP={"url":"http://localhost:PORT/mcp"}
 - The toolbox is started with none of slm-gate's settings: no keys, no `CLOUD_API_KEY`, no Langfuse keys, nothing
   from `~/.slm-gate/.env`. slm-gate and the toolbox never see each other's settings. Give the toolbox its own in
   the JSON's `env`: `{"command":"node","args":["/full/path/to/dist/mcp-server.mjs"],"env":{"ITS_SETTING":"value"}}`.
-- Without a toolbox, the MCP gate offers only its own tools: `condition_prompt`, which runs the same shrinking on
-  text you send it, and `expand_elision`, `ask_elision` and `find_existing`.
+- The toolbox must finish starting within `DOWNSTREAM_CONNECT_TIMEOUT_MS` (20 s). If it does not, slm-gate stops
+  and says why. A first `npx` download can be slower: run the `npx` command once in a terminal, or raise the limit.
+- A toolbox that stops is started again on the next request. Everything else it and your coding tool exchange
+  (progress, cancellation, logging, questions to you) passes through; its prompts and resources only with
+  `DOWNSTREAM_PROMPTS_AND_RESOURCES=on`. A toolbox at a web address may ask for your workspace folders or ask you
+  questions only with `DOWNSTREAM_HTTP_ROOTS=on` and `DOWNSTREAM_HTTP_ELICITATION=on`. Every message:
+  [What the MCP gate passes through](../reference/mcp-pass-through.md).
+- Without a toolbox, the MCP gate offers one tool, `condition_prompt`, which runs the same shrinking on text you
+  send it.
 
 Run `slm-gate restart` after the change. `slm-gate doctor` checks the toolbox starts.
 

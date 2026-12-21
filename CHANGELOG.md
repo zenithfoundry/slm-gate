@@ -19,7 +19,7 @@
 
 ### ⚠ BREAKING CHANGES
 
-* three settings that used to start now stop the gate at start-up, each with a message that names the setting, where it was set and the fix: MCP_GATE_TRANSPORT=http without LLM_GATE_CLIENT_TOKEN, a relative LEDGER_PATH, and CLOUD_API_KEY with a plain-http CLOUD_BASE_URL (or OLLAMA_HOST with SLM_PROVIDER=openai) on another computer.
+* two settings that used to start now stop the gate at start-up, each with a message that names the setting, where it was set and the fix: MCP_GATE_TRANSPORT=http without LLM_GATE_CLIENT_TOKEN, and CLOUD_API_KEY with a plain-http CLOUD_BASE_URL (or OLLAMA_HOST with SLM_PROVIDER=openai) on another computer. A relative LEDGER_PATH is refused: the gates still serve, but record nothing until it is a full path or blank (start-up and `doctor` say so).
 
 ### Features
 

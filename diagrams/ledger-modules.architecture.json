@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/zenithfoundry/slm-gate",
       "provider": "github",
-      "revision": "c8036c94bbb0ce932baf2db746de5000d95c29c9"
+      "revision": "6ad9030c97b3333af1cc6987669bb28a0f33ed6f"
     }
   },
   "components": [
@@ -29,8 +29,8 @@
       "sources": [
         {
           "path": "src/mcp-gate/pipeline.ts",
-          "line": 369,
-          "end_line": 386,
+          "line": 254,
+          "end_line": 305,
           "label": "the row after each shrink"
         },
         {
@@ -41,8 +41,8 @@
         },
         {
           "path": "src/mcp-gate/server.ts",
-          "line": 185,
-          "end_line": 191,
+          "line": 532,
+          "end_line": 544,
           "label": "ask_elision reads the original"
         }
       ]
@@ -63,15 +63,15 @@
       "sources": [
         {
           "path": "src/llm-gate/server.ts",
-          "line": 124,
-          "end_line": 132,
+          "line": 136,
+          "end_line": 144,
           "label": "the row per request"
         },
         {
           "path": "src/llm-gate/distill.ts",
-          "line": 160,
-          "end_line": 190,
-          "label": "shrink decisions"
+          "line": 139,
+          "end_line": 198,
+          "label": "shrink decisions; original if expandable"
         },
         {
           "path": "src/llm-gate/memory.ts",
@@ -153,8 +153,8 @@
         },
         {
           "path": "src/ledger/db.ts",
-          "line": 127,
-          "end_line": 137,
+          "line": 190,
+          "end_line": 200,
           "label": "the distill_protect table"
         }
       ]
@@ -200,6 +200,12 @@
           "line": 16,
           "end_line": 57,
           "label": "replaceRepoFileSymbols, searchRepoSymbols"
+        },
+        {
+          "path": "src/index/repo-index.ts",
+          "line": 34,
+          "end_line": 38,
+          "label": "walk capped at 20,000 files"
         }
       ]
     },
@@ -219,20 +225,20 @@
       "sources": [
         {
           "path": "src/ledger/events.ts",
-          "line": 247,
-          "end_line": 300,
-          "label": "writeEvent"
+          "line": 249,
+          "end_line": 326,
+          "label": "writeEvent; a locked-out row is retried"
         },
         {
           "path": "src/ledger/events.ts",
-          "line": 121,
-          "end_line": 150,
+          "line": 123,
+          "end_line": 155,
           "label": "minutes and tokens per row"
         },
         {
           "path": "src/ledger/db.ts",
-          "line": 48,
-          "end_line": 73,
+          "line": 115,
+          "end_line": 139,
           "label": "the events table"
         }
       ]
@@ -291,7 +297,7 @@
       "id": "db",
       "type": "database",
       "label": "db.ts",
-      "sublabel": "opens the file; schema, retention",
+      "sublabel": "opens it private; schema, retention",
       "pos": [
         360,
         808
@@ -304,13 +310,19 @@
         {
           "path": "src/ledger/db.ts",
           "line": 14,
-          "end_line": 27,
-          "label": "getDb"
+          "end_line": 32,
+          "label": "busy wait for the write lock"
         },
         {
           "path": "src/ledger/db.ts",
-          "line": 187,
-          "end_line": 194,
+          "line": 62,
+          "end_line": 92,
+          "label": "getDb: private file, no relative path"
+        },
+        {
+          "path": "src/ledger/db.ts",
+          "line": 254,
+          "end_line": 263,
           "label": "additive migrations"
         }
       ]
@@ -331,8 +343,8 @@
       "sources": [
         {
           "path": "src/langfuse/format.ts",
-          "line": 91,
-          "end_line": 110,
+          "line": 113,
+          "end_line": 132,
           "label": "formatEventForLangfuse"
         }
       ]
@@ -341,7 +353,7 @@
       "id": "sink",
       "type": "messagebus",
       "label": "sink.ts",
-      "sublabel": "queued in SQLite; sent every 15 s",
+      "sublabel": "with Langfuse keys; every 15 s",
       "pos": [
         960,
         520
@@ -353,14 +365,14 @@
       "sources": [
         {
           "path": "src/langfuse/sink.ts",
-          "line": 25,
-          "end_line": 50,
-          "label": "mirrorEvent queues a copy"
+          "line": 41,
+          "end_line": 52,
+          "label": "queues a copy, only with Langfuse keys"
         },
         {
           "path": "src/langfuse/sink.ts",
-          "line": 70,
-          "end_line": 99,
+          "line": 73,
+          "end_line": 104,
           "label": "flushQueue"
         },
         {
@@ -424,7 +436,7 @@
         {
           "path": "src/dashboard/data.ts",
           "line": 319,
-          "end_line": 326,
+          "end_line": 332,
           "label": "reads rows and the protections count"
         }
       ]
@@ -533,7 +545,7 @@
       "id": "llm-memory",
       "from": "llmgate",
       "to": "memory",
-      "label": "folds the summary"
+      "label": "folds, reads"
     },
     {
       "id": "llm-distill",
@@ -595,6 +607,8 @@
       "title": "One file, one connection",
       "items": [
         "db.ts opens the SQLite file named by LEDGER_PATH once per process; every other module reaches it through getDb()",
+        "A new ledger is yours alone (file 0600, folder 0700); a relative LEDGER_PATH is refused, and nothing is recorded until it is fixed",
+        "The gates wait at most 0.1 s for another process's write lock; a row the lock kept out is retried for 30 s, then dropped with a warning",
         "index.ts is a barrel: it re-exports every module here and the two Langfuse ones, so callers import from src/ledger/index.js"
       ]
     },
@@ -603,7 +617,8 @@
       "title": "Who reads what",
       "items": [
         "MCP gate: elisions (expand_elision, ask_elision), cache-deps, protections, decisions and repo-index (the open-decisions step), memory (read only)",
-        "Model gate: distill (one decision per result, resent every turn), memory (write), events",
+        "Model gate: distill (one decision per result, resent every turn), memory (write and read), events, and elisions (the original, only when the coding tool has expand_elision)",
+        "The symbol index walks at most 20,000 files of a folder that is not a git repository",
         "Dashboard and metrics read events; the dashboard also counts the learned protections"
       ]
     },
@@ -611,7 +626,8 @@
       "dot": "amber",
       "title": "The Langfuse copy",
       "items": [
-        "writeEvent formats the row (format.ts) and queues it (sink.ts) in the same file; nothing leaves until the flush",
+        "Only with the Langfuse keys set: writeEvent formats the row (format.ts) and queues it (sink.ts) in the same file; nothing leaves until the flush",
+        "Without the keys nothing is queued; slm-gate ledger:sync sends the history once Langfuse is set up",
         "Rows rejected repeatedly are parked in langfuse_dead_letter so one bad row never blocks the queue"
       ]
     }

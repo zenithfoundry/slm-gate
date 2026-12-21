@@ -1,6 +1,7 @@
 # Set up with an AI assistant
 
 A prompt for any AI assistant that checks your computer, asks a few questions, and sets `slm-gate` up with you.
+What happens, step by step: [The npm install flow](install-flow.md).
 
 It works in Claude Code, Codex, Gemini CLI, or a chat app. It sets up your settings file, the local models, your
 coding tools, and any toolbox. When it is done, `slm-gate` is running with both local models loaded, and every
@@ -72,7 +73,7 @@ Check each one, and report a short list with ✓ or ✗:
   "command not found": install it with `npm install -g @zenithfoundry/slm-gate`. A permission error:
   https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally
   "Unknown command": it is an older version; offer `npm update -g @zenithfoundry/slm-gate`.
-  If I don't want it installed, use `npx -y @zenithfoundry/slm-gate@1` wherever this prompt says `slm-gate`.
+  If I don't want it installed, use `npx -y @zenithfoundry/slm-gate@2` wherever this prompt says `slm-gate`.
 Pause on anything marked ✗, as the RULES say.
 
 STEP 2: LOOK AROUND
@@ -140,7 +141,7 @@ a. Settings file.
 b. Models: download each one with `ollama pull <model>`: the ones init printed, or every model
    `slm-gate doctor` says is missing. Warn me first: this can take a while.
 c. Connect each tool. Add an entry named slm-gate with the command slm-gate and the argument mcp (with npx: the
-   command npx and the arguments -y, @zenithfoundry/slm-gate@1, mcp). Replace an old checkout's entry in place,
+   command npx and the arguments -y, @zenithfoundry/slm-gate@2, mcp). Replace an old checkout's entry in place,
    without its old env values (a toolbox is set up in e). Use the tool's own command if it has one (check
    `<tool> mcp --help`); otherwise edit its settings file, in that file's own format. Where each tool keeps its
    MCP servers:

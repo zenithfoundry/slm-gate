@@ -127,4 +127,4 @@ record is the local ledger. Widgets, scores, environments and the daily publishi
 
 ---
 
-Next: [Set up with an AI assistant](ai-assisted-setup.md)
+Next: [The npm install flow](install-flow.md)

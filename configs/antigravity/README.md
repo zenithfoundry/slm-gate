@@ -18,11 +18,12 @@ folder. In the IDE: agent side panel → MCP Servers → Manage MCP Servers → 
 }
 ```
 
-- **Without installing it:** `"command": "npx", "args": ["-y", "@zenithfoundry/slm-gate@1", "mcp"]`.
+- **Without installing it:** `"command": "npx", "args": ["-y", "@zenithfoundry/slm-gate@2", "mcp"]`.
 - **From a git checkout:** `"command": "node", "args": ["/full/path/to/small-language-model-gate/dist/mcp-gate/index.js"]`.
 - **A toolbox behind `slm-gate` (optional):** add an `env` block to the entry, as in
   [Connect a toolbox](../../docs/npm/install.md#connect-a-toolbox).
-- **By web address** (`slm-gate serve --layer mcp --transport http`): Antigravity needs `serverUrl`, not `url`.
+- **By web address** (`slm-gate serve --layer mcp --transport http`): Antigravity needs `serverUrl`, not `url`, and the
+  header `Authorization: Bearer <LLM_GATE_CLIENT_TOKEN>` ([generic HTTP](../generic-http/README.md)).
 
 Then restart Antigravity and check with `slm-gate doctor`.
 

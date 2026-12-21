@@ -17,7 +17,7 @@ see [Profiles](../../docs/npm/profiles.md)), the `ollama pull` line it prints, a
 }
 ```
 
-- **Without installing it:** `"command": "npx", "args": ["-y", "@zenithfoundry/slm-gate@1", "mcp"]`.
+- **Without installing it:** `"command": "npx", "args": ["-y", "@zenithfoundry/slm-gate@2", "mcp"]`.
 - **From a git checkout:** `"command": "node", "args": ["/full/path/to/small-language-model-gate/dist/mcp-gate/index.js"]`.
 - **A toolbox behind `slm-gate` (optional):** add an `env` block to the entry, as in
   [Connect a toolbox](../../docs/npm/install.md#connect-a-toolbox).
