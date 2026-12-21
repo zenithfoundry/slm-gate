@@ -90,6 +90,16 @@ describe('probeGate', () => {
   it('reports a port nothing listens on as nothing', async () => {
     expect(await gate.probeGate({ port: await uniquePort() })).toEqual({ kind: 'nothing' });
   });
+
+  it('reports a gate that just stopped listening as nothing, not as other', async () => {
+    // What the gate does on SIGTERM: close its listener and its idle connections. A probe that reused a kept-alive
+    // connection from the earlier probe would get a reset ("other") instead of a refusal.
+    const server = http.createServer((_req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}'); });
+    const port = await listen(server);
+    await gate.probeGate({ port });
+    await new Promise(resolve => { server.close(resolve); server.closeIdleConnections(); });
+    expect(await gate.probeGate({ port })).toEqual({ kind: 'nothing' });
+  });
 });
 
 describe('gateEnvironment', () => {
@@ -184,4 +194,36 @@ describe('the "stopped by you" marker', () => {
     fs.writeFileSync(marker, String(bootMinute()));
     expect(gate.isStoppedByUser()).toBe(true);
   });
+});
+
+describe('stopModelGate', () => {
+  afterAll(() => fs.rmSync(path.join(outputDir, '.gate-stopped'), { force: true }));
+
+  it('waits until the port is free, not just until the gate stops answering', async () => {
+    // A stand-in process takes the SIGTERM. The "gate" answers its first health check, does not answer the next
+    // (as a busy machine might not within the stop loop's 300 ms), and closes on the one after.
+    const standIn = (await import('node:child_process')).spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+    const exited = new Promise(resolve => standIn.once('exit', resolve));
+    let requests = 0;
+    const server = http.createServer((_req, res) => {
+      requests += 1;
+      if (requests === 1) {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ service: 'slm-gate', pid: standIn.pid, port: 0, entry: 'gone', build: '1', startedAt: 'now' }));
+      } else if (requests === 3) {
+        server.close();
+        server.closeAllConnections();
+      }
+    });
+    const port = await listen(server);
+    try {
+      expect(await gate.stopModelGate({ port })).toMatchObject({ pid: standIn.pid });
+      expect(await gate.probeGate({ port })).toEqual({ kind: 'nothing' });
+    } finally {
+      server.close();
+      server.closeAllConnections();
+      standIn.kill('SIGKILL');
+      await exited;
+    }
+  }, 15_000);
 });
