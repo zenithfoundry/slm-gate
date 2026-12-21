@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/zenithfoundry/slm-gate",
       "provider": "github",
-      "revision": "c8036c94bbb0ce932baf2db746de5000d95c29c9"
+      "revision": "6ad9030c97b3333af1cc6987669bb28a0f33ed6f"
     }
   },
   "stages": [
@@ -38,14 +38,14 @@
       "sources": [
         {
           "path": "src/mcp-gate/pipeline.ts",
-          "line": 171,
-          "end_line": 194,
+          "line": 254,
+          "end_line": 305,
           "label": "the condition row"
         },
         {
           "path": "src/mcp-gate/pipeline.ts",
-          "line": 369,
-          "end_line": 386,
+          "line": 488,
+          "end_line": 505,
           "label": "written after each shrink"
         }
       ]
@@ -61,8 +61,8 @@
       "sources": [
         {
           "path": "src/llm-gate/server.ts",
-          "line": 124,
-          "end_line": 132,
+          "line": 136,
+          "end_line": 144,
           "label": "forward_compressed or forward_raw"
         },
         {
@@ -84,21 +84,21 @@
       "sources": [
         {
           "path": "src/ledger/db.ts",
-          "line": 48,
-          "end_line": 73,
+          "line": 115,
+          "end_line": 139,
           "label": "the events table"
         },
         {
           "path": "src/ledger/events.ts",
-          "line": 247,
-          "end_line": 300,
+          "line": 249,
+          "end_line": 276,
           "label": "writeEvent"
         },
         {
           "path": "src/langfuse/sink.ts",
           "line": 41,
-          "end_line": 50,
-          "label": "mirrorEvent queues a copy"
+          "end_line": 52,
+          "label": "queues a copy, only with Langfuse keys"
         }
       ]
     },
@@ -131,18 +131,19 @@
         {
           "path": "src/dashboard/data.ts",
           "line": 319,
-          "end_line": 326,
+          "end_line": 332,
           "label": "reads the ledger read-only"
         },
         {
           "path": "src/dashboard/data.ts",
-          "line": 227,
-          "end_line": 228,
+          "line": 228,
+          "end_line": 229,
           "label": "cycles need a window budget"
         },
         {
           "path": "src/dashboard/serve.ts",
-          "line": 32,
+          "line": 22,
+          "end_line": 26,
           "label": "served on this computer only"
         }
       ]
@@ -164,8 +165,8 @@
         },
         {
           "path": "src/pricing/providers.ts",
-          "line": 121,
-          "end_line": 133,
+          "line": 113,
+          "end_line": 125,
           "label": "minutesFreed"
         }
       ]
@@ -181,20 +182,20 @@
       "sources": [
         {
           "path": "src/dashboard/export.ts",
-          "line": 34,
-          "end_line": 37,
+          "line": 36,
+          "end_line": 39,
           "label": "index.html + data.json"
         },
         {
           "path": "scripts/dashboard-publish.sh",
-          "line": 5,
-          "end_line": 15,
+          "line": 4,
+          "end_line": 9,
           "label": "once a day at 21:00"
         },
         {
           "path": "scripts/dashboard-publish.sh",
-          "line": 96,
-          "end_line": 115,
+          "line": 133,
+          "end_line": 144,
           "label": "one commit, data.json only"
         }
       ]
@@ -210,8 +211,8 @@
       "sources": [
         {
           "path": "src/langfuse/format.ts",
-          "line": 91,
-          "end_line": 110,
+          "line": 113,
+          "end_line": 132,
           "label": "formatEventForLangfuse"
         },
         {
@@ -261,7 +262,7 @@
       "id": "to-langfuse",
       "from": "ledger",
       "to": "langfuse",
-      "label": "new rows, every 15 s",
+      "label": "only with Langfuse keys, every 15 s",
       "variant": "dashed",
       "route": "bottom-channel"
     },
@@ -314,7 +315,7 @@
       "dot": "slate",
       "title": "Langfuse and the published copy",
       "items": [
-        "New rows reach Langfuse within 15 s; `slm-gate ledger:sync` sends the history by hand",
+        "With the Langfuse keys set, new rows reach Langfuse within 15 s; without them nothing is queued. `slm-gate ledger:sync` sends the history by hand",
         "scripts/dashboard-publish.sh pushes at most one commit a day that changes only site/data.json, and says so when a run fails",
         "Counts, sums, minutes and dates only; nothing about prompts, tools or skills"
       ]
