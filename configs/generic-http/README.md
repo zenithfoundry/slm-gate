@@ -28,4 +28,7 @@ Every request must also carry slm-gate's client token, so no other program or us
 
 The token is a password: keep this file readable by you only, and do not commit it.
 
+Each connection gets its own session and its own toolbox, so a client that restarts simply connects again. At most
+four sessions stay open; when a fifth starts, the oldest is closed with its toolbox.
+
 Some clients name the field `serverUrl` (Antigravity), or also need `"type": "http"` next to `url` (Gemini CLI): follow your client's MCP documentation. `8788` is `MCP_GATE_PORT`. Check with `slm-gate doctor`.

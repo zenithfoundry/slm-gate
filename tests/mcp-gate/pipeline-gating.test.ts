@@ -1,10 +1,10 @@
 /**
  * @fileoverview What the conditioning pipeline does besides distilling: grounding and the resolver run only
- * for a result large enough to distil; the repository index is refreshed off the request path, once per
- * workspace; a file the brain names as evidence is read only when it is a known project file really inside the
+ * for a result large enough to distil; the repository index is refreshed when a call reads it and is 30 s old or
+ * more, never on a timer; a file the brain names as evidence is read only when it is a known project file really inside the
  * workspace (symlinks followed before the check).
  */
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -68,6 +68,38 @@ describe('the repository index', () => {
     await conditionPrompt({ text: large(), task: 'task', rootUri: `file://${ROOT}`, toolName: 'get_skill' });
     await conditionPrompt({ text: large(), task: 'task', rootUri: `file://${ROOT}`, toolName: 'get_skill' });
     expect(refreshRepoIndex.mock.calls.length - before).toBeLessThanOrEqual(1);
+  });
+
+  describe('with a clock', () => {
+    const callsFor = (root: string) => refreshRepoIndex.mock.calls.filter(call => (call as unknown[])[0] === root).length;
+    // Each test uses a workspace no other test has used, so its first call is that workspace's first sight.
+    const condition = (root: string) => conditionPrompt({ text: small(), task: 'task', rootUri: `file://${root}`, toolName: 'get_skill' });
+
+    beforeEach(() => { jest.useFakeTimers({ now: new Date('2026-12-20T10:00:00Z') }); });
+    afterEach(() => { jest.useRealTimers(); });
+
+    it('is not refreshed while the gate is idle', async () => {
+      const root = '/repo/gating-idle';
+      await condition(root);
+      expect(callsFor(root)).toBe(1);
+      jest.advanceTimersByTime(5 * 60_000);
+      expect(callsFor(root)).toBe(1);
+    });
+
+    it('is refreshed once by the first read 30 s or more after the last refresh, and not by one sooner', async () => {
+      const root = '/repo/gating-read';
+      await condition(root);
+      expect(callsFor(root)).toBe(1);
+      jest.advanceTimersByTime(10_000);
+      await condition(root);
+      expect(callsFor(root)).toBe(1);
+      jest.advanceTimersByTime(30_000);
+      // Due, but nothing has read the index yet.
+      expect(callsFor(root)).toBe(1);
+      await condition(root);
+      await condition(root);
+      expect(callsFor(root)).toBe(2);
+    });
   });
 });
 

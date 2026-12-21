@@ -32,6 +32,7 @@ export interface GateSession {
  * @param params.editor What the test editor declares (capabilities) when it connects
  * @param params.cwd The gate's working folder (default: the repository)
  * @param params.envFile Lines for the gate's own .env in its SLM_GATE_HOME (default: no .env)
+ * @param params.onStderr Receives the gate's error output (default: ignored)
  */
 export async function startGateSession(params: {
   env?: Record<string, string>;
@@ -39,6 +40,7 @@ export async function startGateSession(params: {
   editor?: ClientOptions;
   cwd?: string;
   envFile?: string;
+  onStderr?: (text: string) => void;
 } = {}): Promise<GateSession> {
   const ollama = await startFakeOllama();
   ollama.state.models = [LOCAL_MODEL];
@@ -68,10 +70,22 @@ export async function startGateSession(params: {
     args: ['--import', tsx, path.join(REPO, 'src', 'mcp-gate', 'index.ts')],
     env,
     cwd: params.cwd ?? REPO,
-    stderr: 'ignore',
+    stderr: params.onStderr ? 'pipe' : 'ignore',
   });
+  if (params.onStderr) {
+    const onStderr = params.onStderr;
+    transport.stderr?.on('data', (chunk: Buffer) => onStderr(chunk.toString()));
+  }
   const client = new Client({ name: 'test-editor', version: '1.0.0' }, params.editor);
-  await client.connect(transport);
+  try {
+    await client.connect(transport);
+  } catch (err) {
+    // A gate that could not start leaves nothing behind.
+    await client.close().catch(() => {});
+    await ollama.close();
+    fs.rmSync(home, { recursive: true, force: true });
+    throw err;
+  }
   return {
     client,
     ollama,
