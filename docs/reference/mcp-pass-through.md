@@ -15,14 +15,14 @@ the way. **Not supported** means the other side gets "Method not found" (or a ca
 
 | Message | Direction | What the gate does today | Where |
 | :--- | :--- | :--- | :--- |
-| `initialize` from the editor | editor → gate | Answered by the gate itself. The gate holds it until it has connected the toolbox, so the toolbox can be told what the editor supports. | `serve()`, `holdUntilInitialize()` in `server.ts` |
+| `initialize` from the editor | editor → gate | Answered by the gate itself. The gate holds it until it has connected the toolbox, so the toolbox can be told what the editor supports. A toolbox that has not finished its handshake and first tool list within `DOWNSTREAM_CONNECT_TIMEOUT_MS` (20 s) is stopped, and the gate stops with a message saying why and what to do, before the editor gives up on its own. In HTTP mode each editor connection gets its own session, with its own toolbox; at most four stay open, and the oldest is closed with its toolbox. | `serve()`, `holdUntilInitialize()` in `server.ts` |
 | Editor's `clientInfo` | editor → toolbox | **Drops.** The toolbox sees the gate's own `mcp-gate-proxy` 1.0.0, never the editor's name. | `createServer()` |
 | Editor's capabilities | editor → toolbox | **Changes.** The gate declares the editor's `roots` and `elicitation` (each exactly as declared) and nothing else; nothing when the editor declares none. For a toolbox reached over HTTP, each only with `DOWNSTREAM_HTTP_ROOTS=on` / `DOWNSTREAM_HTTP_ELICITATION=on`. A toolbox never sees `sampling`. | `downstreamCapabilities()` |
 | Toolbox's `serverInfo` | toolbox → editor | **Changes.** The editor sees `small-language-model-gate` 1.0.0. | `server.ts:115-119` |
 | Toolbox's capabilities | toolbox → editor | **Changes.** The gate advertises `tools`, with `listChanged` only when the toolbox declares it, and `logging` only when the toolbox declares it. A toolbox's `prompts` and `resources` are advertised, as the toolbox declared them, only with `DOWNSTREAM_PROMPTS_AND_RESOURCES=on`; `completions` never. | `createServer()` |
 | Toolbox's `instructions` | toolbox → editor | **Changes (deliberate).** Passed on inside the gate's own instructions, after the list of tools the gate serves and any start-up notice. | `server.ts:107-111`, `tool-names.ts:43-72` |
 | `ping` | both | Answered by whichever side receives it; never forwarded. | SDK default |
-| The toolbox stops | — | A toolbox that crashes, exits or sends a message too large to read (over 10 MB) is started again on the next request; requests that arrive meanwhile wait for that one new start. The call it was running fails, and the gate logs the stop on stderr. | `connectedToolbox()` in `createServer()` |
+| The toolbox stops | — | A toolbox that crashes, exits or sends a message too large to read (over 10 MB) is started again on the next request; requests that arrive meanwhile wait for that one new start. The call it was running fails, and the gate logs the stop on stderr. After the new start, the toolbox is sent the editor's last `logging/setLevel` again, and the editor gets `notifications/tools/list_changed` when the gate declared it, so it lists the tools again. A toolbox reached over HTTP that answers 404 (it no longer knows the gate's session) is treated the same way: that call fails and the next request starts a new session. | `connectedToolbox()` in `createServer()` |
 | The gate stops | gate → toolbox | When the editor closes the gate, or it gets SIGTERM or SIGINT, it closes a stdio toolbox it started (its input first, then SIGTERM after 2 s, then SIGKILL) while it finishes sending to Langfuse, and does not start it again. No toolbox is left running after the gate. | `closeToolbox()` in `createServer()`, `src/shutdown.ts` |
 
 ## Workspace folders (roots)
@@ -77,8 +77,10 @@ person picked, not tool output.
 | `resources/subscribe`, `resources/unsubscribe` | editor → toolbox | **Passes** when the toolbox declared `resources.subscribe`. | `createServer()` |
 | `notifications/prompts/list_changed`, `notifications/resources/list_changed`, `notifications/resources/updated` | toolbox → editor | **Passes** when the toolbox declared the matching `listChanged` or `subscribe`. | `createServer()` |
 
-With the gate in HTTP mode (`MCP_GATE_TRANSPORT=http`), a question is sent on the editor's open event stream, not
-on the response stream of the tool call that caused it; an editor that keeps no event stream open does not see it.
+With the gate in HTTP mode (`MCP_GATE_TRANSPORT=http`), a question (and the toolbox's `roots/list`) is sent on the
+response stream of a tool call that is still open, the latest one, so an editor that keeps no standalone event
+stream open still sees it. The toolbox's question does not say which call asked; any open call's stream reaches the
+editor. A question asked while no call is open goes on the standalone stream.
 
 ## Not supported
 

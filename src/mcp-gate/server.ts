@@ -5,7 +5,7 @@
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -48,6 +48,8 @@ import {
   type MessageExtraInfo,
   type ProgressNotification,
   type ProgressToken,
+  type RequestId,
+  type SetLevelRequest,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 import type { Server as HttpServer } from 'node:http';
@@ -98,6 +100,24 @@ const DOWNSTREAM_REQUEST_OPTIONS = { timeout: CONFIG.DOWNSTREAM_TIMEOUT_MS, rese
 // How long a toolbox's question for the workspace folders may take, from the moment it asks (the editor may still
 // be finishing its handshake) to the editor's answer. An editor answers at once; past this the toolbox gets none.
 const ROOTS_TIMEOUT_MS = 10_000;
+
+// HTTP mode: the most editor sessions open at once, each with its own toolbox. Past it the oldest is closed.
+const MAX_HTTP_SESSIONS = 4;
+
+/** Milliseconds left until `deadline` (a Date.now() time), at least 1: the SDK reads 0 as no limit at all. */
+const timeLeft = (deadline: number) => Math.max(1, deadline - Date.now());
+
+/**
+ * Why the gate stops when the toolbox did not start within DOWNSTREAM_CONNECT_TIMEOUT_MS, and what to do. Names the
+ * command or the address's origin only: arguments, headers and the rest of a URL can hold access tokens.
+ */
+function toolboxStartTooSlow(downstream: NonNullable<typeof CONFIG.DOWNSTREAM_MCP>): Error {
+  const what = 'command' in downstream ? `the command "${downstream.command}"` : `the address ${new URL(downstream.url).origin}`;
+  return new Error(`The toolbox (DOWNSTREAM_MCP, ${what}) did not finish starting within ${CONFIG.DOWNSTREAM_CONNECT_TIMEOUT_MS / 1000} s ` +
+    '(DOWNSTREAM_CONNECT_TIMEOUT_MS). Editors give up on a server after about 30 s, so slm-gate stops instead of keeping yours waiting. ' +
+    'Fix: start the toolbox once by hand to see why it is slow or stuck (a first `npx` download can take minutes; pin its version so ' +
+    `later starts are quick), or raise DOWNSTREAM_CONNECT_TIMEOUT_MS in ${CONFIG.HOME_DIR}/.env.`);
+}
 // The longest timer Node allows (about 24.8 days): for a wait the gate does not limit itself. A question to the person
 // (elicitation) waits as long as the toolbox asking it does; the toolbox's own cancellation ends it.
 const LONGEST_TIMER_MS = 2_147_483_647;
@@ -106,12 +126,12 @@ const LONGEST_TIMER_MS = 2_147_483_647;
 const gateToolNames = () => ['expand_elision', 'ask_elision', ...(CONFIG.REPO_INDEX ? ['find_existing'] : [])];
 
 /** The names of every tool the toolbox serves, page after page. Stops at a page cursor it has already seen. */
-async function allToolNames(client: Client): Promise<string[]> {
+async function allToolNames(client: Client, deadline: number): Promise<string[]> {
   const names: string[] = [];
   const seen = new Set<string>();
   let cursor: string | undefined;
   do {
-    const page = await client.request({ method: 'tools/list', params: cursor === undefined ? undefined : { cursor } }, ListToolsResultSchema, DOWNSTREAM_REQUEST_OPTIONS);
+    const page = await client.request({ method: 'tools/list', params: cursor === undefined ? undefined : { cursor } }, ListToolsResultSchema, { timeout: timeLeft(deadline) });
     names.push(...page.tools.map(tool => tool.name));
     if (cursor !== undefined) seen.add(cursor);
     cursor = page.nextCursor;
@@ -170,6 +190,8 @@ export async function createServer(options: { notices?: readonly { message: stri
   let connectedToolbox: () => Promise<Client> = async () => { throw new Error('No downstream client'); };
   // Set once shutdown closes the toolbox: it is never started again after that.
   let toolboxClosed = false;
+  // What a restarted toolbox must hear again, as it was told before it stopped (set once the server exists, below).
+  let toolboxRestarted: () => Promise<void> = async () => {};
   // Tools the connected toolbox serves. Learned at connect time and refreshed on every
   // tools/list, so any toolbox works without toolbox-specific configuration.
   let downstreamToolNames: string[] = [];
@@ -185,7 +207,11 @@ export async function createServer(options: { notices?: readonly { message: stri
   // Questions from the toolbox now waiting for the person's answer; no tool call runs out of time meanwhile, and each
   // call's time limit starts again once a question is answered (callDeadline's stillAlive, one per call in flight).
   let questionsWaiting = 0;
-  const callsInFlight = new Set<() => void>();
+  // Each tool call in flight: its stillAlive, and the editor's request id. In HTTP mode a question from the toolbox is
+  // sent on the response stream of a call still open (the latest), which the editor is reading, rather than on the
+  // editor's optional standalone stream; the toolbox's question does not say which call asked.
+  const callsInFlight = new Map<() => void, RequestId>();
+  const openCall = (): RequestId | undefined => [...callsInFlight.values()].at(-1);
   // Tool calls in flight whose editor asked for progress, by the editor's own progress token (which the toolbox gets
   // unchanged): each passes the toolbox's progress on to the editor and keeps its call alive.
   const progressing = new Map<ProgressToken, (notification: ProgressNotification) => void>();
@@ -222,7 +248,7 @@ export async function createServer(options: { notices?: readonly { message: stri
           if (!server) throw new Error('the gate server is not running');
           // The question gets the SDK's own timeout, not a timeout signal: the SDK never lets go of a signal it is
           // given, and one that fires later would cancel the finished request at the editor.
-          return await server.listRoots(request.params, { signal: extra.signal, timeout: ROOTS_TIMEOUT_MS });
+          return await server.listRoots(request.params, { signal: extra.signal, timeout: ROOTS_TIMEOUT_MS, relatedRequestId: openCall() });
         } catch (err) {
           log.warn('mcp-gate', 'the editor did not list its workspace folders; the toolbox gets none', { error: err });
           return { roots: [] };
@@ -238,10 +264,10 @@ export async function createServer(options: { notices?: readonly { message: stri
         try {
           await editorReadyFor(extra.signal);
           if (!server) throw new McpError(ErrorCode.InternalError, 'the gate server is not running');
-          return await server.request({ method: 'elicitation/create', params: request.params }, ElicitResultSchema, { signal: extra.signal, timeout: LONGEST_TIMER_MS });
+          return await server.request({ method: 'elicitation/create', params: request.params }, ElicitResultSchema, { signal: extra.signal, timeout: LONGEST_TIMER_MS, relatedRequestId: openCall() });
         } finally {
           questionsWaiting--;
-          for (const stillAlive of callsInFlight) stillAlive();
+          for (const stillAlive of callsInFlight.keys()) stillAlive();
         }
       });
     }
@@ -267,15 +293,49 @@ export async function createServer(options: { notices?: readonly { message: stri
     connectedToolbox = async () => {
       if (toolboxClosed) throw new McpError(ErrorCode.ConnectionClosed, 'slm-gate is shutting down');
       // The SDK sets client.transport as soon as connect() starts, before the handshake: a start under way comes first.
-      if (!restarting && !client.transport) restarting = client.connect(newTransport()).finally(() => { restarting = undefined; });
+      if (!restarting && !client.transport) {
+        restarting = client.connect(newTransport(), { timeout: CONFIG.DOWNSTREAM_CONNECT_TIMEOUT_MS })
+          .then(() => toolboxRestarted())
+          .finally(() => { restarting = undefined; });
+      }
       if (restarting) await restarting;
       return client;
     };
     client.onclose = () => log.warn('mcp-gate', 'the toolbox stopped; it is started again on the next request');
-    client.onerror = err => log.warn('mcp-gate', 'the toolbox connection reported an error', { error: err });
+    client.onerror = err => {
+      // A toolbox reached over HTTP that no longer knows the gate's session (it restarted, or ended the session) answers
+      // 404 to every request: the connection is closed, so the next request starts a new session. The call that met
+      // the 404 fails, as a call does when a command toolbox stops.
+      if (err instanceof StreamableHTTPError && err.code === 404) {
+        log.warn('mcp-gate', 'the toolbox no longer knows this session; a new one is started on the next request');
+        void client.close().catch(() => {});
+        return;
+      }
+      log.warn('mcp-gate', 'the toolbox connection reported an error', { error: err });
+    };
 
-    await client.connect(newTransport());
-    downstreamToolNames = (await allToolNames(client)).filter(name => !gateToolNames().includes(name));
+    // The toolbox's handshake and first tool list share one limit: the editor's own handshake waits for both.
+    // The gate keeps the limit itself rather than give it to connect(): on its own timeout the SDK closes the toolbox
+    // without waiting, and the gate, which then stops, would leave a toolbox that ignores its closed input running.
+    const startDeadline = Date.now() + CONFIG.DOWNSTREAM_CONNECT_TIMEOUT_MS;
+    const transport = newTransport();
+    let startTimer: NodeJS.Timeout | undefined;
+    try {
+      const connecting = client.connect(transport);
+      // Settled below, or (when the limit ran out) by the close that follows.
+      connecting.catch(() => {});
+      await Promise.race([
+        connecting,
+        new Promise<never>((_, reject) => { startTimer = setTimeout(() => reject(toolboxStartTooSlow(downstream)), timeLeft(startDeadline)); }),
+      ]);
+      clearTimeout(startTimer);
+      downstreamToolNames = (await allToolNames(client, startDeadline)).filter(name => !gateToolNames().includes(name));
+    } catch (err) {
+      clearTimeout(startTimer);
+      // Stopped for good (input closed, then SIGTERM, then SIGKILL) before the gate gives up.
+      await transport.close().catch(() => {});
+      throw Date.now() >= startDeadline ? toolboxStartTooSlow(downstream) : err;
+    }
     instructions = buildGateInstructions({
       toolNames: downstreamToolNames,
       downstreamInstructions: client.getInstructions(),
@@ -329,13 +389,35 @@ export async function createServer(options: { notices?: readonly { message: stri
   }
   // The toolbox's log messages: the editor sets the level and the toolbox sends what passes it, both unchanged. The
   // SDK's own level filter is replaced, so the toolbox alone decides what is sent.
+  // The level the editor last set, sent again to a toolbox that restarted (which starts at its own default).
+  let editorLogLevel: SetLevelRequest['params'] | undefined;
   if (downstreamClient && toolboxServes?.logging) {
     const toolbox = downstreamClient;
     const editor = server;
-    server.setRequestHandler(SetLevelRequestSchema, async request =>
-      (await connectedToolbox()).request({ method: 'logging/setLevel', params: request.params }, EmptyResultSchema, DOWNSTREAM_REQUEST_OPTIONS));
+    server.setRequestHandler(SetLevelRequestSchema, async request => {
+      const result = await (await connectedToolbox()).request({ method: 'logging/setLevel', params: request.params }, EmptyResultSchema, DOWNSTREAM_REQUEST_OPTIONS);
+      editorLogLevel = request.params;
+      return result;
+    });
     toolbox.setNotificationHandler(LoggingMessageNotificationSchema, notification =>
       editor.notification(notification).catch(err => log.warn('mcp-gate', 'could not pass on a toolbox log message', { error: err })));
+  }
+  // A restarted toolbox is a new process (or HTTP session): it hears the editor's log level again, and the editor, when
+  // the gate declared tool list changes, lists the tools again in case they changed. Neither failing fails the restart.
+  if (downstreamClient) {
+    const toolbox = downstreamClient;
+    const editor = server;
+    const announceTools = Boolean(toolboxServes?.tools?.listChanged);
+    toolboxRestarted = async () => {
+      if (editorLogLevel) {
+        await toolbox.request({ method: 'logging/setLevel', params: editorLogLevel }, EmptyResultSchema, DOWNSTREAM_REQUEST_OPTIONS)
+          .catch(err => log.warn('mcp-gate', 'could not give the restarted toolbox the editor\'s log level', { error: err }));
+      }
+      if (announceTools) {
+        await editor.sendToolListChanged()
+          .catch(err => log.warn('mcp-gate', 'could not tell the editor the restarted toolbox\'s tools may have changed', { error: err }));
+      }
+    };
   }
   // The editor's open folders changed: the gate asks for them again (find_existing), and tells the toolbox, which then
   // asks for them again.
@@ -617,7 +699,7 @@ export async function createServer(options: { notices?: readonly { message: stri
       // questions (callDeadline); the SDK's timer is set past it. The editor's cancellation reaches the toolbox too: the
       // SDK sends it on when the request's signal ends.
       const deadline = callDeadline({ ms: CONFIG.DOWNSTREAM_TIMEOUT_MS, paused: () => questionsWaiting > 0 });
-      callsInFlight.add(deadline.stillAlive);
+      callsInFlight.set(deadline.stillAlive, extra.requestId);
       const editorToken = extra._meta?.progressToken;
       if (editorToken !== undefined) {
         progressing.set(editorToken, notification => {
@@ -753,8 +835,9 @@ function holdUntilInitialize(transport: Transport): { initialize: Promise<unknow
  *
  * @param options.notices Set-up problems from the start-up checks, passed to the AI in the instructions
  * @returns `listening`: the HTTP servers (tests close them), none for stdio. `ready`: settles once the editor's
- *   initialize has been handed to the server; rejects when the server cannot be created (the toolbox did not start).
- *   `closeToolbox`: for shutdown, closes the toolbox once there is one.
+ *   initialize has been handed to the server (in HTTP mode, the first session's); rejects when the server cannot be
+ *   created (the toolbox did not start). `closeToolbox`: for shutdown, closes every toolbox started so far (in HTTP
+ *   mode, one per editor session).
  */
 export async function serve(options: { notices?: readonly { message: string; fix: string }[] } = {}): Promise<{ listening: HttpServer[]; ready: Promise<void>; closeToolbox: () => Promise<void> }> {
   const sinks = ['sqlite'];
@@ -762,21 +845,24 @@ export async function serve(options: { notices?: readonly { message: string; fix
     sinks.push('langfuse');
   }
   const sinksStr = `sinks: [${sinks.join(', ')}]`;
-  // The server's toolbox closer, once the server exists (it is created when the editor's initialize arrives).
-  let closeCreated: () => Promise<void> = async () => {};
-  const closeToolbox = () => closeCreated();
-
-  const answer = async (transport: Transport, hold: ReturnType<typeof holdUntilInitialize>, beforeHandOver = () => {}) => {
-    const params = await hold.initialize;
-    const rootUri = legacyRootUri(params);
+  /**
+   * Waits for the editor's initialize on `transport`, creates the server for it (starting the toolbox) and hands it
+   * the held messages. `onCreated` gets the server's toolbox closer as soon as the server exists.
+   */
+  const answer = async (params: {
+    hold: ReturnType<typeof holdUntilInitialize>;
+    onCreated: (closeToolbox: () => Promise<void>) => void;
+    beforeHandOver?: () => void;
+  }) => {
+    const initialize = await params.hold.initialize;
+    const rootUri = legacyRootUri(initialize);
     log.info('mcp-gate', 'workspace root received', { rootUri: rootUri || 'none' });
     // What the editor supports, as the SDK reads it; an initialize it refuses gets its error from the server.
-    const editorCapabilities = ClientCapabilitiesSchema.safeParse((params as { capabilities?: unknown } | undefined)?.capabilities).data;
+    const editorCapabilities = ClientCapabilitiesSchema.safeParse((initialize as { capabilities?: unknown } | undefined)?.capabilities).data;
     const created = await createServer({ notices: options.notices, rootUri, editorCapabilities });
-    closeCreated = created.closeToolbox;
-    const { server } = created;
-    beforeHandOver();
-    await hold.handOver(server);
+    params.onCreated(created.closeToolbox);
+    params.beforeHandOver?.();
+    await params.hold.handOver(created.server);
   };
 
   if (CONFIG.MCP_GATE_TRANSPORT === 'stdio') {
@@ -787,8 +873,10 @@ export async function serve(options: { notices?: readonly { message: string; fix
     const transport = new StdioServerTransport();
     const hold = holdUntilInitialize(transport);
     await transport.start();
-    await answer(transport, hold, () => { process.stdout.write = originalStdoutWrite; });
-    return { listening: [], ready: Promise.resolve(), closeToolbox };
+    // The server's toolbox closer, once the server exists (it is created when the editor's initialize arrives).
+    let closeCreated: () => Promise<void> = async () => {};
+    await answer({ hold, onCreated: close => { closeCreated = close; }, beforeHandOver: () => { process.stdout.write = originalStdoutWrite; } });
+    return { listening: [], ready: Promise.resolve(), closeToolbox: () => closeCreated() };
   }
 
   // This server's tools can read and patch files. Being on this computer is not enough: any program or account here
@@ -799,11 +887,59 @@ export async function serve(options: { notices?: readonly { message: string; fix
   }
   const { tokenMatches } = await import('../llm-gate/upstream-key.js');
   const { randomUUID } = await import('node:crypto');
-  const transport = new StreamableHTTPServerTransport({
-    sessionIdGenerator: () => randomUUID()
-  });
-  const hold = holdUntilInitialize(transport);
-  await transport.start();
+
+  // One session per editor connection, each with its own server and toolbox, so a restarted editor (or a second one)
+  // starts afresh. An editor that goes away rarely ends its session, so at most MAX_HTTP_SESSIONS stay open: the
+  // oldest is closed, with its toolbox, when another starts.
+  const sessions = new Map<string, StreamableHTTPServerTransport>();
+  // Every session's toolbox closer, including sessions still starting, for shutdown.
+  const toolboxClosers = new Set<() => Promise<void>>();
+  let settleReady: { resolve: () => void; reject: (err: unknown) => void } | undefined;
+  const ready = new Promise<void>((resolve, reject) => { settleReady = { resolve, reject }; });
+
+  const startSession = async (): Promise<StreamableHTTPServerTransport> => {
+    let closeSessionToolbox: (() => Promise<void>) | undefined;
+    let ended = false;
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: () => randomUUID(),
+      onsessioninitialized: id => {
+        sessions.set(id, transport);
+        // Map order is start order: the first is the oldest.
+        const oldest = sessions.size > MAX_HTTP_SESSIONS ? sessions.values().next().value : undefined;
+        if (oldest) {
+          log.info('mcp-gate', `more than ${MAX_HTTP_SESSIONS} editor sessions; the oldest is closed`);
+          void oldest.close().catch(err => log.warn('mcp-gate', 'could not close an old editor session', { error: err }));
+        }
+      },
+    });
+    // Kept by Server.connect, which runs its own onclose after this one.
+    transport.onclose = () => {
+      ended = true;
+      if (transport.sessionId) sessions.delete(transport.sessionId);
+      if (closeSessionToolbox) {
+        toolboxClosers.delete(closeSessionToolbox);
+        void closeSessionToolbox().catch(err => log.warn('mcp-gate', 'could not close a session\'s toolbox', { error: err }));
+      }
+    };
+    const hold = holdUntilInitialize(transport);
+    await transport.start();
+    const answered = answer({
+      hold,
+      onCreated: close => {
+        closeSessionToolbox = close;
+        // A session that ended while its toolbox was starting closes the toolbox at once.
+        if (ended) void close().catch(err => log.warn('mcp-gate', 'could not close a session\'s toolbox', { error: err }));
+        else toolboxClosers.add(close);
+      },
+    });
+    answered.then(() => settleReady?.resolve(), err => {
+      // The first session decides `ready` (the gate exits when it cannot serve at all); a later one only logs.
+      if (settleReady) settleReady.reject(err);
+      else log.error('mcp-gate', 'an editor session could not start', { error: err });
+      void transport.close().catch(() => {});
+    }).finally(() => { settleReady = undefined; });
+    return transport;
+  };
   // Only programs on this computer, and only with the token.
   const listening = await listenOnThisComputer({
     handler: (req, res) => {
@@ -818,10 +954,28 @@ export async function serve(options: { notices?: readonly { message: string; fix
         res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32001, message: 'slm-gate needs its client token: send the header "Authorization: Bearer <LLM_GATE_CLIENT_TOKEN>"' }, id: null }));
         return;
       }
-      transport.handleRequest(req, res);
+      const sessionId = req.headers['mcp-session-id'];
+      if (typeof sessionId === 'string') {
+        const session = sessions.get(sessionId);
+        if (session) {
+          void session.handleRequest(req, res);
+        } else {
+          // Ended, closed as the oldest, or from before a restart: the editor starts a new session with initialize.
+          res.writeHead(404, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32001, message: 'Session not found' }, id: null }));
+        }
+        return;
+      }
+      // No session yet: a new one, whose transport answers anything but an initialize with its own error.
+      startSession().then(transport => transport.handleRequest(req, res)).catch(err => {
+        log.error('mcp-gate', 'could not start an editor session', { error: err });
+        if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32603, message: 'slm-gate could not start a session' }, id: null }));
+      });
     },
     port: CONFIG.MCP_GATE_PORT,
     onListening: () => log.info('mcp-gate', `HTTP Streamable server running on port ${CONFIG.MCP_GATE_PORT}, for programs on this computer only. ${sinksStr}`),
   });
-  return { listening, ready: answer(transport, hold), closeToolbox };
+  const closeToolbox = async () => { await Promise.all([...toolboxClosers].map(close => close())); };
+  return { listening, ready, closeToolbox };
 }
