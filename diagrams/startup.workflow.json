@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/zenithfoundry/slm-gate",
       "provider": "github",
-      "revision": "c8036c94bbb0ce932baf2db746de5000d95c29c9"
+      "revision": "6ad9030c97b3333af1cc6987669bb28a0f33ed6f"
     }
   },
   "lanes": [
@@ -61,8 +61,8 @@
       "sources": [
         {
           "path": "src/cli.ts",
-          "line": 217,
-          "end_line": 222,
+          "line": 218,
+          "end_line": 223,
           "label": "the mcp command"
         }
       ]
@@ -89,19 +89,25 @@
       "col": 1,
       "type": "backend",
       "label": "MCP gate",
-      "sublabel": "answers within 1.5 s",
+      "sublabel": "checks (1.5 s), then the editor",
       "sources": [
         {
           "path": "src/mcp-gate/index.ts",
-          "line": 57,
-          "end_line": 68,
+          "line": 61,
+          "end_line": 82,
           "label": "checks, then serve, then watch"
         },
         {
           "path": "src/setup/startup.ts",
           "line": 113,
-          "end_line": 129,
-          "label": "capped at 1.5 s"
+          "end_line": 136,
+          "label": "checks capped at 1.5 s"
+        },
+        {
+          "path": "src/mcp-gate/server.ts",
+          "line": 852,
+          "end_line": 866,
+          "label": "editor's hello, then the toolbox"
         }
       ]
     },
@@ -122,8 +128,8 @@
         },
         {
           "path": "src/setup/startup.ts",
-          "line": 139,
-          "end_line": 169,
+          "line": 138,
+          "end_line": 182,
           "label": "the watch"
         }
       ]
@@ -144,8 +150,8 @@
         },
         {
           "path": "src/setup/local-models.ts",
-          "line": 138,
-          "end_line": 154,
+          "line": 146,
+          "end_line": 166,
           "label": "every model the settings name"
         }
       ]
@@ -166,14 +172,14 @@
         },
         {
           "path": "src/setup/model-gate.ts",
-          "line": 178,
-          "end_line": 202,
+          "line": 172,
+          "end_line": 207,
           "label": "a detached background process"
         },
         {
           "path": "src/setup/startup.ts",
-          "line": 144,
-          "end_line": 154,
+          "line": 151,
+          "end_line": 161,
           "label": "relaunched if it stopped"
         }
       ]
@@ -197,6 +203,56 @@
           "line": 28,
           "end_line": 36,
           "label": "macOS and Linux"
+        },
+        {
+          "path": "src/setup/startup.ts",
+          "line": 103,
+          "end_line": 107,
+          "label": "a relative LEDGER_PATH: a notice"
+        }
+      ]
+    },
+    {
+      "id": "toolbox",
+      "lane": "mcp",
+      "col": 3,
+      "type": "external",
+      "label": "Toolbox",
+      "sublabel": "DOWNSTREAM_MCP, optional",
+      "sources": [
+        {
+          "path": "src/mcp-gate/server.ts",
+          "line": 317,
+          "end_line": 338,
+          "label": "started within 20 s"
+        }
+      ]
+    },
+    {
+      "id": "stop",
+      "lane": "problems",
+      "col": 1,
+      "type": "security",
+      "label": "Stops",
+      "sublabel": "the reason goes to the log",
+      "sources": [
+        {
+          "path": "src/cloud-key.ts",
+          "line": 45,
+          "end_line": 56,
+          "label": "CLOUD_API_KEY sent unencrypted"
+        },
+        {
+          "path": "src/mcp-gate/server.ts",
+          "line": 882,
+          "end_line": 887,
+          "label": "HTTP without LLM_GATE_CLIENT_TOKEN"
+        },
+        {
+          "path": "src/mcp-gate/server.ts",
+          "line": 110,
+          "end_line": 120,
+          "label": "the toolbox did not start in time"
         }
       ]
     },
@@ -218,21 +274,21 @@
       "sources": [
         {
           "path": "src/cli.ts",
-          "line": 224,
-          "end_line": 252,
+          "line": 225,
+          "end_line": 257,
           "label": "serve"
-        },
-        {
-          "path": "src/cli.ts",
-          "line": 281,
-          "end_line": 283,
-          "label": "start, stop, restart"
         },
         {
           "path": "src/setup/gate-command.ts",
           "line": 7,
           "end_line": 35,
-          "label": "what they do"
+          "label": "start, stop, restart"
+        },
+        {
+          "path": "src/setup/model-gate.ts",
+          "line": 251,
+          "end_line": 267,
+          "label": "stop waits until the port is free"
         }
       ]
     }
@@ -264,6 +320,21 @@
       "to": "gate",
       "label": "4. start it if not running",
       "variant": "emphasis"
+    },
+    {
+      "id": "start-toolbox",
+      "from": "mcp",
+      "to": "toolbox",
+      "label": "5. editor connected: start it (20 s)",
+      "role": "branch"
+    },
+    {
+      "id": "stops",
+      "from": "mcp",
+      "to": "stop",
+      "label": "stops at start-up",
+      "variant": "security",
+      "role": "error"
     },
     {
       "id": "problem",
@@ -319,7 +390,16 @@
       "items": [
         "One per editor window or CLI session; they agree through marker files in output/",
         "One launch per minute, one notification per problem per ten minutes",
-        "slm-gate stop holds until start, restart or a reboot"
+        "slm-gate stop waits until the port is free, and holds until start, restart or a reboot",
+        "MCP_GATE_TRANSPORT=http: one process, up to 4 editor sessions, each with its own toolbox; an unknown session gets 404"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Stops, or only a notice",
+      "items": [
+        "Stops at start-up: CLOUD_API_KEY would go over plain http to another computer; MCP_GATE_TRANSPORT=http without LLM_GATE_CLIENT_TOKEN; the toolbox did not start within DOWNSTREAM_CONNECT_TIMEOUT_MS (20 s)",
+        "Only a notice: a relative LEDGER_PATH. The gates serve, but record nothing until it is fixed"
       ]
     },
     {

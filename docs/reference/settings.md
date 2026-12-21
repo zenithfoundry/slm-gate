@@ -122,7 +122,7 @@ Rough guide: 4 characters is a token; 1,000 tokens is about 750 words or 100 lin
 | `DISTILL_FIDELITY_MIN` | `1.0` | The guard's bar: a shortened paragraph is kept only when the brain model confirms this share of its requirement sentences survived. `1.0`: nothing missing is ever accepted. | Never lower it. |
 | `DISTILL_FIDELITY_MAX_RUNS` | `8` | At most this many paragraphs of one skill are shortened and checked; the rest stay word for word. | A bigger brain model and more time per skill. |
 | `DISTILL_FIDELITY_BUDGET_MS` | `60000` | Time allowed for shortening one skill; paragraphs past it stay word for word. | Same. |
-| `DISTILL_PRESERVE_PATH` | blank | A JSON file of extra text patterns the shrinker must never touch: `{"mode":"extend","patterns":["^## Acceptance Criteria","\\bDEADLINE\\b"]}`. A relative path is read from the install folder, where `configs/preserve/tls.json` ships for Tech-Lead-Stack. The built-ins already protect MUST/SHALL lines, URLs, tables, code and headings ([preserved patterns](../../configs/preserve/README.md)). | The toolbox profile sets the Tech-Lead-Stack file. Your toolbox has rules of its own. |
+| `DISTILL_PRESERVE_PATH` | blank | A JSON file of extra text patterns the shrinker must never touch: `{"patterns":["^## Acceptance Criteria","\\bDEADLINE\\b"]}`. A relative path is read from the install folder, where `configs/preserve/tls.json` ships for Tech-Lead-Stack. The built-ins already protect MUST/SHALL lines, URLs, tables, code and headings ([preserved patterns](../../configs/preserve/README.md)). | The toolbox profile sets the Tech-Lead-Stack file. Your toolbox has rules of its own. |
 | `DISTILL_PRESERVE_MODE` | `extend` | `extend`: your patterns are added to the built-ins. `replace`: only yours. | Use `extend`. |
 | `DISTILL_ADAPTIVE` | `off` | Learn from expansions: when the agent asks for lines that were shrunk away, remember their meaning and protect lines that mean the same next time. Needs a third local model (`EMBED_MODEL`) and more RAM. | You have the RAM and expansions are frequent. Then `ollama pull nomic-embed-text`. |
 | `DISTILL_ADAPTIVE_THRESHOLD` | `0.86` | How similar a line must be to a remembered one to be protected. | Rarely. |
@@ -224,6 +224,10 @@ written as usual.
 row the gate deletes (an expired elision, a Langfuse queue row once sent, a re-indexed file) is overwritten in
 the ledger file, not left in a free page. An older copy can stay in the `-wal` file beside it until SQLite
 reuses that file.
+
+**The ledger is private.** It holds tool output, so a new ledger file is created readable by you only (600), in a
+folder only you can open (700). `slm-gate doctor` reports an existing ledger other accounts can read, with the
+`chmod` command that fixes it.
 
 ---
 
