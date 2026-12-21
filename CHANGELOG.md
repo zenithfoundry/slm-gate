@@ -14,6 +14,28 @@
 
 * **mcp-gate:** a local-model failure note (`# Note` with `[resolver_*]` or `[distill_*]`) is returned only to the call where the failure happened and is no longer stored in the conditioning or semantic cache. Before, one brief Ollama outage was replayed on every later cache hit as "the local model could not be reached". Opening the ledger now deletes cached rows that an earlier build stored with such a note.
 
+## [2.0.0](https://github.com/zenithfoundry/slm-gate/compare/v1.7.1...v2.0.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* three settings that used to start now stop the gate at start-up, each with a message that names the setting, where it was set and the fix: MCP_GATE_TRANSPORT=http without LLM_GATE_CLIENT_TOKEN, a relative LEDGER_PATH, and CLOUD_API_KEY with a plain-http CLOUD_BASE_URL (or OLLAMA_HOST with SLM_PROVIDER=openai) on another computer.
+
+### Features
+
+* **mcp-gate:** pass the toolbox's messages through, and recover when it stops ([94313d6](https://github.com/zenithfoundry/slm-gate/commit/94313d66cd085ac9ad77e2395613dee9279b78c2))
+* security and robustness fixes from the 2026-12-20 audit ([f88248c](https://github.com/zenithfoundry/slm-gate/commit/f88248cb0278e41210c852a3d0a2ab90bf96cb4d))
+
+
+### Bug Fixes
+
+* close the remaining audit items before 2.0.0 ([c9f3915](https://github.com/zenithfoundry/slm-gate/commit/c9f391524070e823747b73c32af4377ea65b103f))
+* **dashboard:** report failed publishes, add a daily launchd installer, pin checkout to Node 26 ([8987fe4](https://github.com/zenithfoundry/slm-gate/commit/8987fe44ed84f9e19e3a498f716c116de6130528))
+* **dashboard:** report failed publishes, add a daily launchd installer, pin checkout to Node 26 ([3d5004c](https://github.com/zenithfoundry/slm-gate/commit/3d5004c1f4952b7f6587ca73fe30d0c7a51e287e))
+* **ledger:** a ledger problem never costs a tool result; new ledgers are private ([5cf671a](https://github.com/zenithfoundry/slm-gate/commit/5cf671a634ebbccd188ad0bc56ca756ef855e838))
+* **setup:** gate stop waits until the port is free; port checks never reuse a connection ([8ab6a72](https://github.com/zenithfoundry/slm-gate/commit/8ab6a72dc131fd47f0a6feb2cae53acec50be697))
+* **utils:** scan long lines in linear time ([b07f7f1](https://github.com/zenithfoundry/slm-gate/commit/b07f7f1f6ad0ab4061b0097d1e14127ed57f0c15))
+
 ## [1.7.1](https://github.com/zenithfoundry/slm-gate/compare/v1.7.0...v1.7.1) (2026-12-20)
 
 
