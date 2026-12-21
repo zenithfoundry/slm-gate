@@ -72,7 +72,7 @@ describe('the AI setup prompt (docs/npm/ai-assisted-setup.md)', () => {
   });
 
   it('uses only slm-gate commands that exist', () => {
-    const used = [...page.matchAll(/`(?:slm-gate|npx -y @zenithfoundry\/slm-gate@1) ([^\s`]+)/g)].map(m => m[1]);
+    const used = [...page.matchAll(/`(?:slm-gate|npx -y @zenithfoundry\/slm-gate@2) ([^\s`]+)/g)].map(m => m[1]);
     expect(used.length).toBeGreaterThan(0);
     expect(used.filter(command => !commands.includes(command))).toEqual([]);
   });
@@ -92,8 +92,16 @@ describe('the switching page (docs/source/switch-to-npm.md)', () => {
   });
 });
 
+describe('the install flow page (docs/npm/install-flow.md)', () => {
+  it('uses only slm-gate commands that exist', () => {
+    const used = slmGateCommandsIn(fs.readFileSync('docs/npm/install-flow.md', 'utf8'));
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter(command => !commands.includes(command))).toEqual([]);
+  });
+});
+
 describe('links on the setup pages', () => {
-  it.each(['docs/npm/ai-assisted-setup.md', 'docs/source/switch-to-npm.md', 'docs/npm/ai-assisted-setup-validation.md', 'docs/npm/install.md'])(
+  it.each(['docs/npm/ai-assisted-setup.md', 'docs/source/switch-to-npm.md', 'docs/npm/ai-assisted-setup-validation.md', 'docs/npm/install.md', 'docs/npm/install-flow.md'])(
     'every link in %s to this repo points at a file and heading that exist', file => {
       const links = repoLinksIn(file);
       expect(links.length).toBeGreaterThan(0);

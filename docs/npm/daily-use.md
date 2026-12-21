@@ -13,8 +13,9 @@ slm-gate doctor
 ```
 
 It checks Node.js, that Ollama is running and every model your settings name is downloaded (each missing one with
-its `ollama pull` command), that your hardware and `NUM_CTX` fit the models, that the settings file is valid, and
-**that the model gate is running**. If the gate is not running it says so loudly, names the program holding the
+its `ollama pull` command), that your hardware and `NUM_CTX` fit the models, that the settings file is valid, that a
+`CLOUD_API_KEY` would only travel encrypted, that the ledger can be opened and is readable by you only, in HTTP mode
+that `LLM_GATE_CLIENT_TOKEN` is set, and **that the model gate is running**. If the gate is not running it says so loudly, names the program holding the
 port if there is one, and gives the fix. It then prints the line each coding tool needs to send its AI requests
 through the gate, and ends with `READY` when all is well.
 
@@ -34,8 +35,13 @@ until a second check, a minute later, finds it still there.
 | **Ollama did not answer** | Usually nothing. `slm-gate` gave up waiting rather than finding Ollama down, which mostly happens while everything is still starting. If it keeps happening, run `slm-gate doctor`. |
 | **`OLLAMA_HOST` is not an http address** | Set `OLLAMA_HOST` to a full URL, such as `http://localhost:11434`. Ollama's own `OLLAMA_HOST` variable is a bare `host:port`, so a value copied from Ollama's docs does not work here. |
 | **Something is listening but it is not Ollama** | Another program holds port 11434, or `OLLAMA_HOST` points somewhere else. `slm-gate doctor` names what holds the port. |
-| **slm-gate has no settings file** | The model gate reads only `~/.slm-gate/.env` ([why](install.md#where-settings-come-from)). Without it, built-in default models are used. Run `slm-gate init`, the `ollama pull` line it prints, then `slm-gate restart`. With npx: `npx -y @zenithfoundry/slm-gate@1 init` and `restart`. |
+| **slm-gate has no settings file** | The model gate reads only `~/.slm-gate/.env` ([why](install.md#where-settings-come-from)). Without it, built-in default models are used. Run `slm-gate init`, the `ollama pull` line it prints, then `slm-gate restart`. With npx: `npx -y @zenithfoundry/slm-gate@2 init` and `restart`. |
 | **A local model is not downloaded** | Run the `ollama pull` command shown. If the message says *in slm-gate's .env*, the model is named in the settings file. Download it, or change `SLM_GATE_MODEL` or `SLM_BRAIN_MODEL` there to a model you have, then `slm-gate restart`. Changing a coding tool's `env` block does not change the gate. If the message starts with *slm-gate started in &lt;folder&gt;*, the model is named in the `env` settings of that project's slm-gate entry (often its `.mcp.json`), which override the settings file: editing the settings file does not stop it. Delete the setting there and reconnect slm-gate, or download the model. |
+| **"The toolbox (DOWNSTREAM_MCP, …) did not finish starting within 20 s"** | slm-gate stopped rather than keep your coding tool waiting. Start the toolbox once by hand to see why it is slow (a first `npx` download can take minutes; pin its version), or raise `DOWNSTREAM_CONNECT_TIMEOUT_MS` in `~/.slm-gate/.env`. Then reconnect slm-gate in your coding tool. |
+| **"CLOUD_API_KEY would travel unencrypted … so slm-gate does not start"** | Use an `https://` address, or one on this computer, for the setting the message names, or remove `CLOUD_API_KEY`. |
+| **"MCP_GATE_TRANSPORT=http needs LLM_GATE_CLIENT_TOKEN"** | Add `LLM_GATE_CLIENT_TOKEN` to `~/.slm-gate/.env` (`openssl rand -hex 32` makes one) and have your coding tool send it as `Authorization: Bearer <token>`. Or use `MCP_GATE_TRANSPORT=stdio`. |
+| **"LEDGER_PATH is not a full path"** | Your tools still work, but nothing is recorded. Leave `LEDGER_PATH` blank, or give a full path, then `slm-gate restart` and reopen your coding tools. |
+| **"Ledger is not private"** | Other accounts on this computer can read the tool output it stores. Run the `chmod` command `slm-gate doctor` prints. |
 | **MCP servers left over from closed coding tools** | Run the `kill` command `slm-gate doctor` prints. A force-quit editor left servers from an older build behind. Current builds stop themselves, so this clears once. |
 | **A tool says it cannot connect (connection refused)** | The model gate is not running. `slm-gate doctor` says why; `slm-gate start` starts it. |
 | **Claude Code gets 404 errors** | Remove `/v1` from the end of `ANTHROPIC_BASE_URL`; Claude Code adds it itself. |

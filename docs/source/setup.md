@@ -131,8 +131,8 @@ the `LEDGER_PATH` to set. Publishing the dashboard to GitHub Pages, and refreshi
 - Settings are read once at start: `pnpm run slm-gate restart` after a change.
 - The model gate the MCP gate starts is the one in `dist/`. A gate from an older build is reported by `doctor`.
 - `output/` holds the ledger, `llm-gate.log`, and the marker files the gates use to agree on who starts what.
-- A relative `LEDGER_PATH` fails when a coding tool starts the gate from another folder: leave it blank or give a
-  full path ([Settings: the ledger](../reference/settings.md#the-ledger-and-langfuse)).
+- A relative `LEDGER_PATH` is refused: the gates still serve tools but record nothing until you leave it blank or
+  give a full path. Start-up and `doctor` say so ([Settings: the ledger](../reference/settings.md#the-ledger-and-langfuse)).
 
 ---
 

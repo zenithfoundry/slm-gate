@@ -6,7 +6,8 @@ deliberate changes; anything not listed as changed should arrive as it was sent.
 
 First checked against `src/mcp-gate/server.ts` at commit `6aa19df`, with `@modelcontextprotocol/sdk` 1.32.2, by
 reading the code and by a probe session through the running gate; rows are updated with each change. Line
-numbers refer to `6aa19df`; later rows name the function instead.
+numbers refer to `6aa19df`; later rows name the function instead. Since 2.0.0 the package pins the SDK at exactly
+1.32.3.
 
 **Passes** means the message arrives unchanged. **Changes** names the change. **Drops** means it is lost on
 the way. **Not supported** means the other side gets "Method not found" (or a capability error) back.
@@ -22,7 +23,7 @@ the way. **Not supported** means the other side gets "Method not found" (or a ca
 | Toolbox's capabilities | toolbox → editor | **Changes.** The gate advertises `tools`, with `listChanged` only when the toolbox declares it, and `logging` only when the toolbox declares it. A toolbox's `prompts` and `resources` are advertised, as the toolbox declared them, only with `DOWNSTREAM_PROMPTS_AND_RESOURCES=on`; `completions` never. | `createServer()` |
 | Toolbox's `instructions` | toolbox → editor | **Changes (deliberate).** Passed on inside the gate's own instructions, after the list of tools the gate serves and any start-up notice. | `server.ts:107-111`, `tool-names.ts:43-72` |
 | `ping` | both | Answered by whichever side receives it; never forwarded. | SDK default |
-| The toolbox stops | — | A toolbox that crashes, exits or sends a message too large to read (over 10 MB) is started again on the next request; requests that arrive meanwhile wait for that one new start. The call it was running fails, and the gate logs the stop on stderr. After the new start, the toolbox is sent the editor's last `logging/setLevel` again, and the editor gets `notifications/tools/list_changed` when the gate declared it, so it lists the tools again. A toolbox reached over HTTP that answers 404 (it no longer knows the gate's session) is treated the same way: that call fails and the next request starts a new session. | `connectedToolbox()` in `createServer()` |
+| The toolbox stops | — | A toolbox that crashes, exits or sends a message too large to read (over 10 MB) is started again on the next request; requests that arrive meanwhile wait for that one new start. The new start has the same `DOWNSTREAM_CONNECT_TIMEOUT_MS`; if it runs out, those requests fail, the gate keeps running, and the next request tries again. The call it was running fails, and the gate logs the stop on stderr. After the new start, the toolbox is sent the editor's last `logging/setLevel` again, and the editor gets `notifications/tools/list_changed` when the gate declared it, so it lists the tools again. A toolbox reached over HTTP that answers 404 (it no longer knows the gate's session) is treated the same way: that call fails and the next request starts a new session. | `connectedToolbox()` in `createServer()` |
 | The gate stops | gate → toolbox | When the editor closes the gate, or it gets SIGTERM or SIGINT, it closes a stdio toolbox it started (its input first, then SIGTERM after 2 s, then SIGKILL) while it finishes sending to Langfuse, and does not start it again. No toolbox is left running after the gate. | `closeToolbox()` in `createServer()`, `src/shutdown.ts` |
 
 ## Workspace folders (roots)

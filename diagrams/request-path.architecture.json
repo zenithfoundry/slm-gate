@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/zenithfoundry/slm-gate",
       "provider": "github",
-      "revision": "c8036c94bbb0ce932baf2db746de5000d95c29c9"
+      "revision": "6ad9030c97b3333af1cc6987669bb28a0f33ed6f"
     }
   },
   "components": [
@@ -47,7 +47,7 @@
       "id": "mcp",
       "type": "backend",
       "label": "MCP gate",
-      "sublabel": "one per editor session",
+      "sublabel": "per editor; HTTP: 4 sessions, token",
       "pos": [
         300,
         40
@@ -59,15 +59,21 @@
       "sources": [
         {
           "path": "src/mcp-gate/server.ts",
-          "line": 67,
-          "end_line": 130,
-          "label": "createServer"
+          "line": 842,
+          "end_line": 866,
+          "label": "serve: the editor first, then the toolbox"
         },
         {
           "path": "src/mcp-gate/server.ts",
-          "line": 348,
-          "end_line": 367,
+          "line": 695,
+          "end_line": 750,
           "label": "pass on, then condition the text"
+        },
+        {
+          "path": "src/mcp-gate/server.ts",
+          "line": 882,
+          "end_line": 956,
+          "label": "HTTP: sessions and the Bearer token"
         }
       ]
     },
@@ -87,8 +93,8 @@
       "sources": [
         {
           "path": "src/mcp-gate/server.ts",
-          "line": 80,
-          "end_line": 101,
+          "line": 224,
+          "end_line": 344,
           "label": "connect to the toolbox"
         }
       ]
@@ -109,15 +115,15 @@
       "sources": [
         {
           "path": "src/mcp-gate/pipeline.ts",
-          "line": 278,
-          "end_line": 288,
+          "line": 385,
+          "end_line": 405,
           "label": "the shrink step"
         },
         {
           "path": "src/utils/elision.ts",
-          "line": 392,
-          "end_line": 426,
-          "label": "rules, then the model"
+          "line": 447,
+          "end_line": 510,
+          "label": "rules by tool name"
         }
       ]
     },
@@ -137,19 +143,19 @@
       "sources": [
         {
           "path": "src/mcp-gate/pipeline.ts",
-          "line": 278,
-          "end_line": 281,
+          "line": 385,
+          "end_line": 388,
           "label": "checkKept"
         },
         {
           "path": "src/utils/elision.ts",
-          "line": 523,
-          "end_line": 527,
+          "line": 531,
+          "end_line": 536,
           "label": "DISTILL_SKILLS"
         },
         {
           "path": "src/utils/elision.ts",
-          "line": 773,
+          "line": 781,
           "label": "a lost sentence is learned"
         }
       ]
@@ -170,13 +176,13 @@
       "sources": [
         {
           "path": "src/llm-gate/distill.ts",
-          "line": 228,
-          "end_line": 258,
+          "line": 232,
+          "end_line": 263,
           "label": "distilRequest"
         },
         {
           "path": "src/llm-gate/distill.ts",
-          "line": 113,
+          "line": 116,
           "label": "file reads are never shrunk"
         }
       ]
@@ -197,14 +203,14 @@
       "sources": [
         {
           "path": "src/llm-gate/server.ts",
-          "line": 176,
-          "end_line": 233,
+          "line": 180,
+          "end_line": 279,
           "label": "one request, start to finish"
         },
         {
           "path": "src/llm-gate/forward.ts",
-          "line": 83,
-          "end_line": 118,
+          "line": 107,
+          "end_line": 150,
           "label": "which provider a request belongs to"
         }
       ]
@@ -253,8 +259,8 @@
       "sources": [
         {
           "path": "src/llm-gate/forward.ts",
-          "line": 119,
-          "end_line": 161,
+          "line": 228,
+          "end_line": 277,
           "label": "every header is passed on"
         }
       ]
@@ -305,7 +311,7 @@
       "id": "raw-result",
       "from": "toolbox",
       "to": "mcp",
-      "label": "raw result"
+      "label": "raw result; questions, progress, logs"
     },
     {
       "id": "text-only",
@@ -387,7 +393,8 @@
         "Never answers a request itself: every request it accepts reaches your provider, only smaller",
         "Never adds or swaps a coding tool's credentials: its own headers go out as sent",
         "Never changes code blocks, tables, paths, file reads or anything you typed",
-        "Never hands a toolbox any of slm-gate's settings or keys"
+        "Never hands a toolbox any of slm-gate's settings or keys",
+        "Never changes the toolbox's questions, folder lists, progress, logs or tool-list changes: they pass to the editor as sent"
       ]
     },
     {
@@ -414,6 +421,7 @@
       "title": "Only this computer",
       "items": [
         "Both gates listen on 127.0.0.1 and ::1 only and refuse requests from web pages",
+        "The MCP gate over HTTP (MCP_GATE_TRANSPORT=http) also needs Authorization: Bearer with LLM_GATE_CLIENT_TOKEN",
         "The conversation memory never leaves the machine"
       ]
     }

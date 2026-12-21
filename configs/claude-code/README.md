@@ -8,7 +8,7 @@ see [Profiles](../../docs/npm/profiles.md)), the `ollama pull` line it prints, a
 claude mcp add --scope user slm-gate -- slm-gate mcp
 ```
 
-- **Without installing it:** `claude mcp add --scope user slm-gate -- npx -y @zenithfoundry/slm-gate@1 mcp`
+- **Without installing it:** `claude mcp add --scope user slm-gate -- npx -y @zenithfoundry/slm-gate@2 mcp`
 - **From a git checkout:** `claude mcp add --scope user slm-gate -- node /full/path/to/small-language-model-gate/dist/mcp-gate/index.js`
 - **For one project only:** leave out `--scope user`, or put the entry in `.mcp.json` in the project's folder:
 
@@ -22,6 +22,9 @@ Tech-Lead-Stack from npm:
 ```bash
 claude mcp add-json --scope user slm-gate '{"command":"slm-gate","args":["mcp"],"env":{"DOWNSTREAM_MCP":"{\"command\":\"npx\",\"args\":[\"-y\",\"tech-lead-stack@1\"]}","TLS_ADAPTER":"on"}}'
 ```
+
+The first `npx` download can take longer than the toolbox's 20 s start limit, and slm-gate then stops with a
+message saying so: run `npx -y tech-lead-stack@1` once in a terminal first, or raise `DOWNSTREAM_CONNECT_TIMEOUT_MS`.
 
 Other toolboxes: see [Connect a toolbox](../../docs/npm/install.md#connect-a-toolbox). To change an
 existing entry, `claude mcp remove slm-gate --scope user` first; `claude mcp get slm-gate` shows what it holds.
