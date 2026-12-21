@@ -16,7 +16,7 @@ that should start `slm-gate` without installing it.
 | Codex | `codex mcp add slm-gate -- slm-gate mcp` (CLI and IDE extension share `~/.codex/config.toml`) |
 | Gemini CLI | `gemini mcp add -s user slm-gate slm-gate mcp` (without `-s user` it works in one folder only) |
 | Any other tool that starts MCP servers | [generic stdio](../../configs/generic-stdio/README.md) |
-| Any tool that connects by web address | [generic HTTP](../../configs/generic-http/README.md) |
+| Any tool that connects by web address | [generic HTTP](../../configs/generic-http/README.md) (needs `LLM_GATE_CLIENT_TOKEN`, sent as `Authorization: Bearer`) |
 
 Restart the tool after adding the entry. It then shows `slm-gate` as connected, with your toolbox's tools under
 it if you have one. `slm-gate doctor` checks the rest.

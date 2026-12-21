@@ -13,8 +13,9 @@ Read these in order if you installed `slm-gate` with `npm install -g`.
 3. [Connect your tool](npm/connect-your-tool.md): the MCP entry for each coding tool, and which tools can also send their AI requests through the gate.
 4. [Daily use](npm/daily-use.md): the health check, what to do when something does not start, the commands you may need, and what the gate remembers.
 5. [Measure your savings](npm/measure-savings.md): `slm-gate metrics`, the dashboard, Langfuse, and what the cycle cards mean.
-6. [Set up with an AI assistant](npm/ai-assisted-setup.md): a prompt that checks your computer, asks a few questions, and sets everything up with you.
-7. [Testing the AI setup prompt](npm/ai-assisted-setup-validation.md): the nine runs to do before the prompt's validation record changes.
+6. [The npm install flow](npm/install-flow.md): what happens, step by step, from `npm install` to a working setup when an AI assistant sets it up with you.
+7. [Set up with an AI assistant](npm/ai-assisted-setup.md): a prompt that checks your computer, asks a few questions, and sets everything up with you.
+8. [Testing the AI setup prompt](npm/ai-assisted-setup-validation.md): the nine runs to do before the prompt's validation record changes.
 
 ## From source (contributors)
 
@@ -51,7 +52,7 @@ Other pages link here instead of explaining these again.
 - **Shrink.** What both gates do to large text: fixed rules first (a file keeps its outline, a log keeps its errors and last lines, a search keeps its first lines), then the gate model shortens plain prose that is still too long. Code, tables, headings, rule lines, paths and numbers are never changed.
 - **Cut lines and `expand_elision`.** Lines the gate removed. The original is kept in the ledger, and the coding model can get the lines back with the `expand_elision` tool, or ask a question about them with `ask_elision` and get a few sentences from the brain model. A coding tool without `expand_elision` gets no original kept; its marker says to re-run the tool instead.
 - **Fidelity guard.** With `DISTILL_SKILLS=on`, every shortened paragraph of a skill is checked by the brain model against the requirement sentences the code listed from the original. A paragraph that lost one goes out word for word, and that sentence is protected by code from then on.
-- **Open decisions.** Questions a skill leaves open ("API-first or UI-first?"). The brain model lists them and answers each from a decision you wrote down once in `.slm-gate/decisions/`, from your code, or from common practice. Low-risk answers are added as decided; the rest are added as questions for you.
-- **Ledger.** The local SQLite file both gates write to: one row per tool result and per model request, with token counts, the route taken and timings, never the text itself. `output/ledger.sqlite` in the settings folder: `~/.slm-gate` for an npm install, the checkout for git.
+- **Open decisions.** Questions a skill leaves open ("API-first or UI-first?"). The brain model lists them and answers each from a decision you wrote down once in `.slm-gate/decisions/` (signed with a name in `DECISIONS_TRUSTED_BY`; any other file is only a recommendation), from your code, or from common practice. Low-risk answers are added as decided; the rest are added as questions for you.
+- **Ledger.** The local SQLite file both gates write to: one row per tool result and per model request, with token counts, the route taken and timings, never the text itself. The same file also keeps cut-line originals, saved results and conversation summaries, so a new ledger is readable by you only. `output/ledger.sqlite` in the settings folder: `~/.slm-gate` for an npm install, the checkout for git.
 - **Usage window.** The rolling period a subscription plan meters (Claude: 5 hours). The savings cards turn tokens saved into minutes of that window, from the plan's estimated budget or a measured one. These minutes are estimates.
 - **Profile.** A named set of lines `slm-gate init` writes on top of the template defaults: starter, proven or toolbox. Models and `NUM_CTX` never come from a profile; they come from your RAM.

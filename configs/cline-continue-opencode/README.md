@@ -50,7 +50,7 @@ command and its argument go in one list, and settings go in `environment` (not `
 
 For all three:
 
-- **Without installing it:** the command `npx` with the arguments `-y`, `@zenithfoundry/slm-gate@1`, `mcp`.
+- **Without installing it:** the command `npx` with the arguments `-y`, `@zenithfoundry/slm-gate@2`, `mcp`.
 - **From a git checkout:** the command `node` with the argument
   `/full/path/to/small-language-model-gate/dist/mcp-gate/index.js`.
 - **A toolbox behind `slm-gate` (optional):** add its settings to the entry (`env`; for OpenCode, `environment`), as

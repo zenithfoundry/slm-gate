@@ -17,7 +17,7 @@ see [Profiles](../../docs/npm/profiles.md)), the `ollama pull` line it prints, a
 }
 ```
 
-- **Without installing it:** `"command": "npx", "args": ["-y", "@zenithfoundry/slm-gate@1", "mcp"]`.
+- **Without installing it:** `"command": "npx", "args": ["-y", "@zenithfoundry/slm-gate@2", "mcp"]`.
 - **From a git checkout:** `"command": "node", "args": ["/full/path/to/small-language-model-gate/dist/mcp-gate/index.js"]`.
 - **A toolbox behind `slm-gate` (optional):** add an `env` block to the entry, as in
   [Connect a toolbox](../../docs/npm/install.md#connect-a-toolbox).
@@ -44,7 +44,7 @@ starting with `mcp`.
 
 ## Ledger path: full path on your machine, or blank
 
-Claude Desktop starts MCP servers from a working directory that does not exist. Any relative path in your configuration is resolved against that directory, so `LEDGER_PATH=./output/ledger.sqlite` makes the server fail on startup with `ENOENT: no such file or directory, mkdir './output'`, and Claude Desktop shows **slm-gate** as **Failed** (Server disconnected).
+Claude Desktop starts MCP servers from a working directory that does not exist, so a relative path such as `LEDGER_PATH=./output/ledger.sqlite` cannot work. slm-gate refuses it: the tools still work, but nothing is recorded until it is fixed, and `slm-gate doctor` says `LEDGER_PATH is not a full path`.
 
 - Leave `LEDGER_PATH` blank in `.env` (the default is already a full path: `~/.slm-gate/output/ledger.sqlite`, or
   `output/ledger.sqlite` in a git checkout), **or**

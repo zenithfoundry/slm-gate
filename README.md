@@ -31,7 +31,7 @@ Your coding tool sends huge files, long logs and sprawling command output to the
 
 It is two small servers, started for you:
 
-- The **MCP gate** sits in front of your tools (optionally a whole [toolbox](docs/README.md#glossary) such as Tech-Lead-Stack) and shrinks what they return before your coding tool sees it. It adds a few tools of its own: `expand_elision` gets cut lines back, `ask_elision` answers a question about them locally, and `find_existing` lists code your repository already has.
+- The **MCP gate** sits in front of your tools (optionally a whole [toolbox](docs/README.md#glossary) such as Tech-Lead-Stack) and shrinks what they return before your coding tool sees it. With a toolbox, it adds a few tools of its own: `expand_elision` gets cut lines back, `ask_elision` answers a question about them locally, and (with `REPO_INDEX=on`) `find_existing` lists code your repository already has.
 - The **model gate** is a local address your coding tool sends its AI requests to. It shrinks the new tool output in each request, forwards it to the provider with your tool's own login, and keeps a short memory of the conversation so its local steps answer with the conversation in view. A program with no provider key of its own can name its provider in an `x-llm-upstream` header and use a key the gate holds: [automated clients](docs/npm/connect-your-tool.md#automated-clients-with-no-key-of-their-own).
 
 Both record what they saved in a local ledger, which `slm-gate metrics`, the built-in dashboard and (optionally) Langfuse read. Nothing is billed differently, and less of your code leaves your machine.
@@ -40,7 +40,7 @@ Both record what they saved in a local ledger, which `slm-gate metrics`, the bui
 
 If a local model fails or runs out of time, the text it was working on goes on as it was.
 
-![The two paths: a tool call goes through the MCP gate (optional toolbox, then shrink long text; skills under the fidelity guard) and back smaller; a model request goes through the model gate (shrink new tool output, forward with the tool's own login, or with the gate's key for an automated client that names its provider and sends the token) and the reply comes back unchanged while the brain model folds the conversation memory when idle](docs/diagrams/request-path.png)
+![The two paths: a tool call goes through the MCP gate (optional toolbox, whose questions, progress and logs pass to the editor; then shrink long text; skills under the fidelity guard) and back smaller; a model request goes through the model gate (shrink new tool output, forward with the tool's own login, or with the gate's key for an automated client that names its provider and sends the token) and the reply comes back unchanged while the brain model folds the conversation memory when idle](docs/diagrams/request-path.png)
 
 Explore it: [request-path.html](docs/diagrams/request-path.html) (open in a browser; nodes expand, paths can be traced).
 
@@ -64,7 +64,7 @@ slm-gate doctor      # after the `ollama pull` line init printed; ends with READ
 
 Then add an MCP server to your coding tool that runs `slm-gate` with the argument `mcp`. For Claude Code: `claude mcp add --scope user slm-gate -- slm-gate mcp`. `doctor` also prints the one line that sends the tool's own AI requests through the gate. Every step, every tool: [Install](docs/npm/install.md).
 
-> **Rather have an AI assistant set it up?** After the install line, paste the [AI setup prompt](docs/npm/ai-assisted-setup.md) into Claude Code, Codex, Gemini CLI or any other assistant. It checks your computer, asks a few questions, and connects everything.
+> **Rather have an AI assistant set it up?** After the install line, paste the [AI setup prompt](docs/npm/ai-assisted-setup.md) into Claude Code, Codex, Gemini CLI or any other assistant. It checks your computer, asks a few questions, and connects everything. What happens, step by step: [The npm install flow](docs/npm/install-flow.md).
 
 **From source** (to change `slm-gate` itself): [Set up from source](docs/source/setup.md).
 
@@ -74,9 +74,9 @@ All pages, in reading order, with a glossary: [docs/README.md](docs/README.md).
 
 | Section | Pages |
 | :--- | :--- |
-| **Installed from npm** | [Install](docs/npm/install.md) · [Profiles](docs/npm/profiles.md) · [Connect your tool](docs/npm/connect-your-tool.md) · [Daily use](docs/npm/daily-use.md) · [Measure your savings](docs/npm/measure-savings.md) · [AI-assisted setup](docs/npm/ai-assisted-setup.md) |
+| **Installed from npm** | [Install](docs/npm/install.md) · [Profiles](docs/npm/profiles.md) · [Connect your tool](docs/npm/connect-your-tool.md) · [Daily use](docs/npm/daily-use.md) · [Measure your savings](docs/npm/measure-savings.md) · [The npm install flow](docs/npm/install-flow.md) · [AI-assisted setup](docs/npm/ai-assisted-setup.md) |
 | **From source (contributors)** | [Set up from source](docs/source/setup.md) · [Switch to npm](docs/source/switch-to-npm.md) · [Diagrams](docs/source/diagrams.md) · [Architecture](ARCHITECTURE.md) · [AGENTS.md](AGENTS.md) |
-| **Reference (both)** | [Settings](docs/reference/settings.md) · [Hardware](docs/reference/hardware.md) · [How it works](docs/reference/how-it-works.md) · [Analytics](docs/reference/analytics.md) |
+| **Reference (both)** | [Settings](docs/reference/settings.md) · [Hardware](docs/reference/hardware.md) · [How it works](docs/reference/how-it-works.md) · [Analytics](docs/reference/analytics.md) · [What the MCP gate passes through](docs/reference/mcp-pass-through.md) |
 
 ## Contributing & Security
 
