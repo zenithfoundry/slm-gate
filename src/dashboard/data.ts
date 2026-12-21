@@ -25,6 +25,7 @@ import {
   type LedgerEvent,
 } from '../ledger/index.js';
 import { getProviderRegistry } from '../pricing/providers.js';
+import { usableLedgerPath } from '../ledger/db.js';
 
 export interface CycleRow {
   /** ISO time of the first event in the window: when the provider's clock started. */
@@ -317,7 +318,7 @@ export function computeDashboardData(events: LedgerEvent[], extras: DashboardExt
 
 /** Reads the ledger read-only and aggregates it. Throws when the ledger does not exist yet. */
 export function loadDashboardData(): DashboardData {
-  const db = new Database(CONFIG.LEDGER_PATH, { readonly: true, fileMustExist: true });
+  const db = new Database(usableLedgerPath(), { readonly: true, fileMustExist: true });
   try {
     // Every row (the page has an "All" range and all-time cards) but only the columns the aggregation reads
     // (perEvent*, resolveProvider, routingOutcome and the sections above): the ids, latencies and cost are not.

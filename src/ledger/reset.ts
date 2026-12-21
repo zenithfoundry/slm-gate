@@ -6,8 +6,17 @@
  */
 import fs from 'node:fs';
 import { CONFIG } from '../config.js';
+import { usableLedgerPath } from './db.js';
 
-const files = ['', '-wal', '-shm'].map(suffix => `${CONFIG.LEDGER_PATH}${suffix}`);
+// A relative LEDGER_PATH names a file in whatever folder this runs from, never the gates' ledger: refuse it.
+let ledgerPath: string;
+try {
+  ledgerPath = usableLedgerPath();
+} catch (err) {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+}
+const files = ['', '-wal', '-shm'].map(suffix => `${ledgerPath}${suffix}`);
 
 if (!process.argv.includes('--yes')) {
   console.error(`This deletes the ledger at ${CONFIG.LEDGER_PATH} (every request and saving recorded so far) and cannot be undone.`);
