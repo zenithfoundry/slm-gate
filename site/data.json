@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-23T00:00:34.105Z",
+  "generatedAt": "2026-12-24T00:00:09.339Z",
   "firstEventTs": "2026-10-26T23:26:20.503Z",
-  "lastEventTs": "2026-12-23T00:00:28.832Z",
-  "realEvents": 104579,
+  "lastEventTs": "2026-12-23T23:59:45.630Z",
+  "realEvents": 122992,
   "benchEvents": 0,
   "routing": {
     "resolvedLocal": 0,
-    "distilledForwarded": 14976,
-    "escalatedCloud": 67151
+    "distilledForwarded": 21235,
+    "escalatedCloud": 77937
   },
   "toolDefs": {
     "requests": 0,
@@ -18,8 +18,8 @@
     "warn": false
   },
   "fidelity": {
-    "conditionings": 315,
-    "measured": 24,
+    "conditionings": 323,
+    "measured": 25,
     "avgRecall": 0.417,
     "deterministicPassPct": 100,
     "notShrunk": 2,
@@ -412,12 +412,12 @@
     },
     {
       "day": "2026-12-23",
-      "events": 3,
-      "tokensSaved": 0,
-      "baselineTokens": 564842,
+      "events": 18416,
+      "tokensSaved": 11618413,
+      "baselineTokens": 2723951785,
       "resolvedLocal": 0,
-      "distilledForwarded": 0,
-      "escalatedCloud": 3
+      "distilledForwarded": 6259,
+      "escalatedCloud": 10789
     }
   ],
   "providers": [
@@ -427,11 +427,11 @@
       "plan": "claude-max-5x",
       "windowMinutes": 300,
       "windowBudgetTokens": 2300000,
-      "events": 100977,
-      "tokensSaved": 23720381,
-      "minutesTotal": 3109.396,
-      "avgMinutesPerCycle": 22.696,
-      "medianMinutesPerCycle": 1.099,
+      "events": 119388,
+      "tokensSaved": 35338794,
+      "minutesTotal": 4625.61,
+      "avgMinutesPerCycle": 32.575,
+      "medianMinutesPerCycle": 1.648,
       "cycles": [
         {
           "start": "2026-10-26T23:26:20.503Z",
@@ -1251,9 +1251,39 @@
         },
         {
           "start": "2026-12-22T22:14:40.145Z",
-          "events": 4202,
-          "tokensSaved": 2971221,
-          "minutes": 388.328
+          "events": 10405,
+          "tokensSaved": 6788847,
+          "minutes": 886.28
+        },
+        {
+          "start": "2026-12-23T03:14:49.925Z",
+          "events": 2464,
+          "tokensSaved": 1312379,
+          "minutes": 171.18
+        },
+        {
+          "start": "2026-12-23T08:14:50.553Z",
+          "events": 3307,
+          "tokensSaved": 1461478,
+          "minutes": 190.628
+        },
+        {
+          "start": "2026-12-23T13:14:52.335Z",
+          "events": 4381,
+          "tokensSaved": 2303647,
+          "minutes": 300.476
+        },
+        {
+          "start": "2026-12-23T18:14:55.171Z",
+          "events": 1849,
+          "tokensSaved": 2210664,
+          "minutes": 289.115
+        },
+        {
+          "start": "2026-12-23T23:15:00.451Z",
+          "events": 207,
+          "tokensSaved": 512619,
+          "minutes": 66.863
         }
       ],
       "weeks": [
@@ -1301,9 +1331,9 @@
         },
         {
           "weekStart": "2026-12-21",
-          "events": 22123,
-          "tokensSaved": 10349174,
-          "minutes": 1353.215
+          "events": 40534,
+          "tokensSaved": 21967587,
+          "minutes": 2869.484
         }
       ]
     },
@@ -1313,7 +1343,7 @@
       "plan": "chatgpt-go",
       "windowMinutes": 300,
       "windowBudgetTokens": 160,
-      "events": 3600,
+      "events": 3602,
       "tokensSaved": 0,
       "minutesTotal": 0,
       "avgMinutesPerCycle": 0,
@@ -1519,7 +1549,13 @@
         },
         {
           "start": "2026-12-22T23:22:04.146Z",
-          "events": 2,
+          "events": 3,
+          "tokensSaved": 0,
+          "minutes": 0
+        },
+        {
+          "start": "2026-12-23T19:38:48.282Z",
+          "events": 1,
           "tokensSaved": 0,
           "minutes": 0
         }
@@ -1545,7 +1581,7 @@
         },
         {
           "weekStart": "2026-12-21",
-          "events": 2,
+          "events": 4,
           "tokensSaved": 0,
           "minutes": 0
         }
