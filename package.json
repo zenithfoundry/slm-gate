@@ -111,7 +111,7 @@
     "jest": "^30.5.2",
     "ts-jest": "^29.4.13",
     "tsx": "^4.23.15",
-    "typescript": "^5.5.3"
+    "typescript": "^7.1.2"
   },
   "publishConfig": {
     "access": "public"
