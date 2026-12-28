@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-27T00:03:27.297Z",
+  "generatedAt": "2026-12-28T00:00:16.327Z",
   "firstEventTs": "2026-10-26T23:26:20.503Z",
-  "lastEventTs": "2026-12-26T16:20:56.845Z",
-  "realEvents": 135919,
+  "lastEventTs": "2026-12-28T00:00:07.703Z",
+  "realEvents": 141989,
   "benchEvents": 0,
   "routing": {
     "resolvedLocal": 0,
-    "distilledForwarded": 25303,
-    "escalatedCloud": 85622
+    "distilledForwarded": 27968,
+    "escalatedCloud": 88942
   },
   "toolDefs": {
     "requests": 0,
@@ -445,6 +445,24 @@
       "resolvedLocal": 0,
       "distilledForwarded": 2364,
       "escalatedCloud": 4983
+    },
+    {
+      "day": "2026-12-27",
+      "events": 6068,
+      "tokensSaved": 4145767,
+      "baselineTokens": 987929415,
+      "resolvedLocal": 0,
+      "distilledForwarded": 2664,
+      "escalatedCloud": 3319
+    },
+    {
+      "day": "2026-12-28",
+      "events": 2,
+      "tokensSaved": 5000,
+      "baselineTokens": 294355,
+      "resolvedLocal": 0,
+      "distilledForwarded": 1,
+      "escalatedCloud": 1
     }
   ],
   "providers": [
@@ -454,11 +472,11 @@
       "plan": "claude-max-5x",
       "windowMinutes": 300,
       "windowBudgetTokens": 2300000,
-      "events": 132308,
-      "tokensSaved": 44865067,
-      "minutesTotal": 5869.643,
-      "avgMinutesPerCycle": 38.872,
-      "medianMinutesPerCycle": 2.52,
+      "events": 138378,
+      "tokensSaved": 49015834,
+      "minutesTotal": 6411.047,
+      "avgMinutesPerCycle": 41.902,
+      "medianMinutesPerCycle": 2.595,
       "cycles": [
         {
           "start": "2026-10-26T23:26:20.503Z",
@@ -1365,6 +1383,18 @@
           "events": 6,
           "tokensSaved": 0,
           "minutes": 0
+        },
+        {
+          "start": "2026-12-27T17:53:09.788Z",
+          "events": 5079,
+          "tokensSaved": 2655505,
+          "minutes": 346.37
+        },
+        {
+          "start": "2026-12-27T22:53:10.794Z",
+          "events": 991,
+          "tokensSaved": 1495262,
+          "minutes": 195.034
         }
       ],
       "weeks": [
@@ -1412,9 +1442,15 @@
         },
         {
           "weekStart": "2026-12-21",
-          "events": 53454,
-          "tokensSaved": 31493860,
-          "minutes": 4113.516
+          "events": 59522,
+          "tokensSaved": 35639627,
+          "minutes": 4654.274
+        },
+        {
+          "weekStart": "2026-12-28",
+          "events": 2,
+          "tokensSaved": 5000,
+          "minutes": 0.652
         }
       ]
     },
