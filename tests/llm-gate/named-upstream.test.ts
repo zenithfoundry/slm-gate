@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import fs from 'node:fs';
 import http from 'node:http';
 import { AddressInfo } from 'node:net';
