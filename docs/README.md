@@ -25,7 +25,7 @@ Read these if you cloned the repository to change `slm-gate` itself.
 2. [Switch to npm](source/switch-to-npm.md): leave a git checkout behind and install from npm, with optional steps to bring back old settings and history.
 3. [Diagrams](source/diagrams.md): how the repository's diagrams are authored and regenerated.
 
-Also: [Architecture](../ARCHITECTURE.md), [house rules for coding agents](../AGENTS.md), [contributing](../.github/CONTRIBUTING.md), [security policy](../SECURITY.md), [support](../SUPPORT.md).
+Also: [Architecture](../ARCHITECTURE.md), [contributing](../.github/CONTRIBUTING.md), [security policy](../SECURITY.md), [support](../SUPPORT.md).
 
 ## Reference (both)
 
@@ -36,8 +36,6 @@ Also: [Architecture](../ARCHITECTURE.md), [house rules for coding agents](../AGE
 5. [What the MCP gate passes through](reference/mcp-pass-through.md): every MCP message between your coding tool and a toolbox, and what the gate does with each.
 
 Tool pages: [Antigravity](../configs/antigravity/README.md), [Claude Code](../configs/claude-code/README.md), [Claude Desktop](../configs/claude-desktop/README.md), [Cline, Continue and OpenCode](../configs/cline-continue-opencode/README.md), [Cursor](../configs/cursor/README.md), [generic stdio](../configs/generic-stdio/README.md), [generic HTTP](../configs/generic-http/README.md). Also [preserved patterns](../configs/preserve/README.md): text the gate must never shrink.
-
-Design notes that led to the current code are in [briefs](briefs/).
 
 ## Glossary
 

@@ -1,5 +1,5 @@
 /**
- * Conversation memory (docs/briefs/2026-10-22-conversation-memory.md): one running summary per
+ * Conversation memory: one running summary per
  * conversation, folded by the model gate and read back by the local steps through matchMemory, which
  * fails closed. The summary text lives only in this table.
  */

@@ -259,7 +259,7 @@ function stripJsonFence(text: string): string {
 
 /**
  * Lists the open decisions in a skill. With the conversation memory's summary (`conversation`) the brain is told
- * not to list a decision the conversation already made (docs/briefs/2026-10-22-conversation-memory.md).
+ * not to list a decision the conversation already made.
  */
 export async function extractAmbiguities(params: {
   slm: SLM;
