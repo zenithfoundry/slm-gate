@@ -1935,8 +1935,8 @@ packages:
     resolution: {integrity: sha512-eNRKgb3z66Yp3D2CixVujOUvXLFUTij/zVnV8KRyvFdQwpz7I5DS8UfRkTeLzb64u+dkzDSdelE24izu+zSSUg==}
     engines: {node: ^14.18.0 || >=16.0.0}
 
-  tar@8.1.12:
-    resolution: {integrity: sha512-4XjYPYgLAbjmPxcXv/3CNUO3aNJ17yVhYGbGLlI7ZUnT9BU8Jy24Vs1+6IhLzx3DGPdTom1SNkuvvXblX4CH2w==}
+  tar@8.2.3:
+    resolution: {integrity: sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==}
     engines: {node: '>=22'}
 
   test-exclude@7.0.2:
@@ -3853,7 +3853,7 @@ snapshots:
       nopt: 10.0.1
       proc-log: 7.0.0
       semver: 7.8.5
-      tar: 8.1.12
+      tar: 8.2.3
       tinyglobby: 0.2.17
       undici: 8.12.3
       which: 7.0.0
@@ -4141,7 +4141,7 @@ snapshots:
     dependencies:
       '@pkgr/core': 0.3.6
 
-  tar@8.1.12:
+  tar@8.2.3:
     optional: true
 
   test-exclude@7.0.2:
