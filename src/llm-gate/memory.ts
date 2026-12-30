@@ -6,7 +6,7 @@
  * small model can hold: a few hundred tokens per conversation (goal, what was decided, what is in play), kept
  * current by folding only the NEW turns into the previous summary, never re-reading the history.
  *
- * Rules that matter (docs/briefs/2026-10-22-conversation-memory.md):
+ * Rules that matter:
  *  - Off the request path. `noteTurn` only records the latest entries and marks the conversation dirty; the
  *    fold runs later, after MEMORY_FOLD_INTERVAL_MS, and only when this process has no request in flight and
  *    no local-model call running (src/models/busy.ts). It never changes a forwarded request.

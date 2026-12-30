@@ -75,7 +75,7 @@ All pages, in reading order, with a glossary: [docs/README.md](docs/README.md).
 | Section | Pages |
 | :--- | :--- |
 | **Installed from npm** | [Install](docs/npm/install.md) · [Profiles](docs/npm/profiles.md) · [Connect your tool](docs/npm/connect-your-tool.md) · [Daily use](docs/npm/daily-use.md) · [Measure your savings](docs/npm/measure-savings.md) · [The npm install flow](docs/npm/install-flow.md) · [AI-assisted setup](docs/npm/ai-assisted-setup.md) |
-| **From source (contributors)** | [Set up from source](docs/source/setup.md) · [Switch to npm](docs/source/switch-to-npm.md) · [Diagrams](docs/source/diagrams.md) · [Architecture](ARCHITECTURE.md) · [AGENTS.md](AGENTS.md) |
+| **From source (contributors)** | [Set up from source](docs/source/setup.md) · [Switch to npm](docs/source/switch-to-npm.md) · [Diagrams](docs/source/diagrams.md) · [Architecture](ARCHITECTURE.md) |
 | **Reference (both)** | [Settings](docs/reference/settings.md) · [Hardware](docs/reference/hardware.md) · [How it works](docs/reference/how-it-works.md) · [Analytics](docs/reference/analytics.md) · [What the MCP gate passes through](docs/reference/mcp-pass-through.md) |
 
 ## Contributing & Security

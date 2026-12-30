@@ -232,7 +232,7 @@ export function getDb(): Database.Database {
         revision INTEGER NOT NULL
       );
 
-      -- Conversation memory (docs/briefs/2026-10-22-conversation-memory.md): one short running summary per
+      -- Conversation memory: one short running summary per
       -- conversation, folded by the model gate from the turns it sees, read by the local steps. The summary
       -- text lives ONLY here: never in events.meta (that is mirrored to Langfuse), never in logs.
       CREATE TABLE IF NOT EXISTS conversation_memory (
