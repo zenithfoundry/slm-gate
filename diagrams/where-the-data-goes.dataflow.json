@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/zenithfoundry/slm-gate",
       "provider": "github",
-      "revision": "6ad9030c97b3333af1cc6987669bb28a0f33ed6f"
+      "revision": "af952b17ee43d1018e8e89f75cbbad7fafc85dc2"
     }
   },
   "stages": [

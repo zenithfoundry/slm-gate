@@ -4,9 +4,9 @@ Every MCP message that can flow between your coding tool (the editor), the MCP g
 [toolbox](../README.md#glossary), and what the gate does with it. This page is the one list of the gate's
 deliberate changes; anything not listed as changed should arrive as it was sent.
 
-First checked against `src/mcp-gate/server.ts` at commit `6aa19df`, with `@modelcontextprotocol/sdk` 1.32.2, by
+First checked against `src/mcp-gate/server.ts` at commit `0e35367`, with `@modelcontextprotocol/sdk` 1.32.2, by
 reading the code and by a probe session through the running gate; rows are updated with each change. Line
-numbers refer to `6aa19df`; later rows name the function instead. Since 2.0.0 the package pins the SDK at exactly
+numbers refer to `0e35367`; later rows name the function instead. Since 2.0.0 the package pins the SDK at exactly
 1.32.3.
 
 **Passes** means the message arrives unchanged. **Changes** names the change. **Drops** means it is lost on
