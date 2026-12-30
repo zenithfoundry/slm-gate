@@ -31,6 +31,12 @@ harness/.venv/
 # ─── os / editor ───
 .DS_Store
 *.log
+.vscode/
+
+# ─── written by local tools ───
+# `slm-gate doctor` writes this when the chosen models do not fit in memory.
+.slm-gate-fallback.json
+.rtk/
 
 # ─── TLS ───
 .ai

@@ -64,7 +64,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -112,10 +112,10 @@ jobs:
       VERSION: ${{ needs.release-please.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      # Node 24 ships npm 11.15 or newer, which trusted publishing and `npm stage` need.
+      # Node 26 ships npm 11.15 or newer, which trusted publishing and `npm stage` need.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
 
       - name: Download the release's tarball and check its signature
         run: |
