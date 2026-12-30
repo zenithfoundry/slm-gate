@@ -73,9 +73,8 @@ pnpm run test:decoupling    # proves slm-gate compiles and passes with the Tech-
 pnpm run test:e2e           # builds, then end-to-end runs against a live Ollama
 ```
 
-The house rules for changes are in [AGENTS.md](../../AGENTS.md) and the
-[contributing guide](../../.github/CONTRIBUTING.md): structured outputs only, no `stdout` writes on a stdio path,
-no hardcoded model tags, `tsc --noEmit` clean.
+The house rules for changes: structured outputs only, no `stdout` writes on a stdio path, no hardcoded model
+tags, `tsc --noEmit` clean. The [contributing guide](../../.github/CONTRIBUTING.md) covers branches and commits.
 
 ## Contributor commands
 

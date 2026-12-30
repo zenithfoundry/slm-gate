@@ -83,7 +83,7 @@ export const envSchema = z.object({
   SLM_PROVIDER: z.enum(['ollama', 'openai']).default('ollama'),
   OLLAMA_HOST: z.string().default('http://localhost:11434'),
   OLLAMA_KEEP_ALIVE: z.string().default('12h'),
-  // Conversation memory (docs/briefs/2026-10-22-conversation-memory.md): the model gate keeps a short running
+  // Conversation memory: the model gate keeps a short running
   // summary per conversation, folded by the brain model off the request path, for the local steps to read.
   // On by default: every reader fails closed without a usable summary, so nothing changes until a fold lands.
   CONVERSATION_MEMORY: parseBoolean(true),
