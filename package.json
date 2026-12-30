@@ -107,7 +107,7 @@
     "@types/markdown-it": "^14.2.0",
     "@types/node": "^20.14.9",
     "archify": "github:tt-a1i/archify#v3.2.0&path:archify",
-    "fast-check": "^4.10.2",
+    "fast-check": "^5.0.1",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.13",
     "tsx": "^4.23.15",
