@@ -304,21 +304,29 @@ function emitConditionEvent(params: {
   }
 }
 
+/** What the distiller is told when a call states no task. */
+const NO_TASK = 'Unknown task';
+
 /**
  * The main entry point for the MCP gate pipeline. Processes an incoming tool result by checking the caches,
  * distilling (compressing) the text, and, for a result large enough to distil, grounding it with workspace
  * context and resolving ambiguities with the local models.
  *
  * @param params.text The raw tool result text received from the toolbox.
- * @param params.task A description of the current task, for context during distillation and resolution.
+ * @param params.task A description of the current task, for context during distillation and resolution. Without
+ *   one, the resolver and the existing-code search are skipped: asked about a placeholder, a local model invents
+ *   questions from the result's own text, and they reach the user as if the task had raised them.
  * @param params.rootUri The workspace root URI, when the editor sent one: enables grounding, file evidence, the
  *   repository index and conversation memory.
  * @param params.toolName The toolbox tool that produced the text; picks the distillation policy and the cache key.
  * @param params.args The tool call's arguments; carry the host's model/agent/session hints for the ledger row.
  * @returns The conditioned text, ready for the cloud model.
  */
-export async function conditionPrompt(params: { text: string; task: string; rootUri?: string; toolName?: string; args?: any }): Promise<string> {
-  const { text, task, rootUri, toolName, args } = params;
+export async function conditionPrompt(params: { text: string; task?: string; rootUri?: string; toolName?: string; args?: any }): Promise<string> {
+  const { text, rootUri, toolName, args } = params;
+  const task = params.task ?? NO_TASK;
+  const stated = params.task !== undefined;
+  const existingCode = () => (stated ? existingCodeFor({ rootUri, task }) : '');
   const startTime = Date.now();
   
   if (!slmClient) {
@@ -334,7 +342,7 @@ export async function conditionPrompt(params: { text: string; task: string; root
   const conversation = conversationFor(rootUri);
   const memoryPart = conversation.row ? `m${conversation.row.folded_at}` : 'nomem';
   const hash = crypto.createHash('sha256')
-    .update(text + '||' + task + '||' + (rootUri || '') + '||' + (toolName || '') + '||' + CONFIG.PROMPT_VERSION + '||' + memoryPart)
+    .update(text + '||' + (params.task ?? '') + '||' + (rootUri || '') + '||' + (toolName || '') + '||' + CONFIG.PROMPT_VERSION + '||' + memoryPart)
     .digest('hex');
   const cacheKey = `condition_${hash}`;
   // A hit is served only while the repository state it relied on (decision files and the symbol index) is
@@ -353,7 +361,7 @@ export async function conditionPrompt(params: { text: string; task: string; root
     // to return before any writeEvent, making it invisible to every metric and biasing all
     // savings figures toward the slow path.
     emitConditionEvent({ text, conditioned: cached, args, startTime, cacheHit: 'exact', fidelity: { mode: 'cache_hit' }, memory: { match: conversation.match } });
-    return cached + existingCodeFor({ rootUri, task });
+    return cached + existingCode();
   }
   
   // A semantic hit returns before the resolver runs and cannot carry a memory dependency, so it is skipped
@@ -367,7 +375,7 @@ export async function conditionPrompt(params: { text: string; task: string; root
     }
     if (semCached && typeof semCached === 'string') {
       emitConditionEvent({ text, conditioned: semCached, args, startTime, cacheHit: 'semantic', fidelity: { mode: 'cache_hit' } });
-      return semCached + existingCodeFor({ rootUri, task });
+      return semCached + existingCode();
     }
   }
 
@@ -428,7 +436,7 @@ export async function conditionPrompt(params: { text: string; task: string; root
   let resolverErrorKind: SlmErrorKind = null;
   // Slice 4: the resolver's prompt must fit the local context; a whole skill often does not.
   const skillContext = prepareSkillContext(text, CONFIG.RESOLVER_PROMPT_TOKENS);
-  if (worthConditioning && !distilCut) {
+  if (stated && worthConditioning && !distilCut) {
     try {
       resolveOut = await withinBudget(budget.signal, () => resolveAmbiguities({
         slm,
@@ -542,5 +550,5 @@ export async function conditionPrompt(params: { text: string; task: string; root
 
   // Appended after caching on purpose: the notes describe this call only, and the existing-code
   // section follows the index, not the cache.
-  return conditioned + notes + existingCodeFor({ rootUri, task });
+  return conditioned + notes + existingCode();
 }

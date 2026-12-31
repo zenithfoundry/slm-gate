@@ -92,6 +92,16 @@ describe('mcp-gate server (proxy mode)', () => {
     expect(conditionedText).not.toContain('Long boring text');
   });
 
+  it.each([[{ skillName: 'x' }], [{ skillName: 'x', task: '  ' }]])(
+    'passes on no task for a call that states none: %o',
+    async (args) => {
+      const { server } = await createServer();
+      mockRequest.mockResolvedValueOnce({ content: [{ type: 'text', text: 'A skill' }] });
+      await callToolHandler(server)({ method: 'tools/call', params: { name: 'get_skills', arguments: args } } as any, { signal: new AbortController().signal } as any);
+      expect(conditionPrompt).toHaveBeenCalledWith({ text: 'A skill', task: undefined, rootUri: undefined, toolName: 'get_skills', args });
+    }
+  );
+
   it("tells the editor which toolbox tools it serves, including the toolbox's own instructions", async () => {
     const { server } = await createServer();
     const instructions = (server as any)._instructions as string;
