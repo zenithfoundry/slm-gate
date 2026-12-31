@@ -509,7 +509,8 @@ export async function createServer(options: { notices?: readonly { message: stri
     server.setRequestHandler(CallToolRequestSchema, (request, extra) => asRequest(async () => {
       const name = request.params.name;
       const args = request.params.arguments;
-      const task = typeof args?.task === 'string' ? args.task : 'Unknown task';
+      // Undefined when the call states none, as a skill load does: the pipeline then asks and suggests nothing.
+      const task = typeof args?.task === 'string' && args.task.trim() ? args.task : undefined;
 
       // find_existing is the gate's only while the repository index is on; otherwise a toolbox tool of that name answers.
       if (name === "find_existing" && CONFIG.REPO_INDEX) {

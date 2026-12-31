@@ -32,7 +32,8 @@ jest.unstable_mockModule('../../src/mcp-gate/ground.js', () => ({ scan }));
 jest.unstable_mockModule('../../src/cache/index.js', () => ({ checkSemanticCache: async () => null, setSemanticCache: async () => undefined }));
 jest.unstable_mockModule('../../src/models/slm.js', () => ({ SLM: class { withSignal() { return this; } } }));
 const refreshRepoIndex = jest.fn(() => ({ revision: 1, files: 0, changed: 0, removed: 0 }));
-jest.unstable_mockModule('../../src/index/repo-index.js', () => ({ refreshRepoIndex, existingCodeSection: () => '' }));
+const existingCodeSection = jest.fn(() => '');
+jest.unstable_mockModule('../../src/index/repo-index.js', () => ({ refreshRepoIndex, existingCodeSection }));
 
 const { conditionPrompt, readWorkspaceLines } = await import('../../src/mcp-gate/pipeline.js');
 
@@ -59,6 +60,16 @@ describe('grounding and the resolver', () => {
     await conditionPrompt({ text: large(), task: 'task', rootUri: `file://${ROOT}`, toolName: 'get_skill' });
     expect(scan).toHaveBeenCalledTimes(1);
     expect(resolveAmbiguities).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a call that states no task, such as loading a skill', () => {
+  it('asks no open questions and names no existing code', async () => {
+    existingCodeSection.mockClear();
+    await conditionPrompt({ text: large(), rootUri: `file://${ROOT}`, toolName: 'get_skills' });
+    expect(resolveAmbiguities).not.toHaveBeenCalled();
+    expect(existingCodeSection).not.toHaveBeenCalled();
+    expect(scan).toHaveBeenCalledTimes(1);
   });
 });
 
