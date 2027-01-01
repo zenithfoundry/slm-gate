@@ -114,6 +114,13 @@ describe('cycle extension requires a real denominator', () => {
     expect(perEventCycleMinutes(e, 'gemini')).toBeCloseTo(0.8058, 4);
   });
 
+  it('mistral uses compute metering like gemini', () => {
+    __resetProviderRegistry({ mistral: 1000000 });
+    // 2,686 tokens saved * (300 min / 1,000,000 tokens) = 0.8058 min
+    const e = ev({ provider: 'mistral', route: 'condition', in_tok: 4511, out_tok: 1825 });
+    expect(perEventCycleMinutes(e, 'mistral')).toBeCloseTo(0.8058, 4);
+  });
+
   it('clamps to the window length however large the claimed saving', () => {
     __resetProviderRegistry({ gemini: 10 });
     const e = ev({ provider: 'gemini', route: 'defer_local', in_tok: 10_000_000, out_tok: 0 });

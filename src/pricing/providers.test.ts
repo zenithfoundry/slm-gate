@@ -33,12 +33,19 @@ describe('current model families are attributed to the right provider', () => {
     ['gemini-3.8-flash', 'gemini'],
     ['gemini-3.1-pro-preview', 'gemini'],
     ['gemini-3.5-flash-lite', 'gemini'],
+    // Mistral
+    ['mistral-large-latest', 'mistral'],
+    ['mistral-medium', 'mistral'],
+    ['codestral-22B', 'mistral'],
+    ['devstral-small', 'mistral'],
+    ['pixtral-12b', 'mistral'],
+    ['ministral-3b', 'mistral'],
   ])('%s -> %s', (model, expected) => {
     expect(providerFromModelId(model)).toBe(expected);
   });
 
   it('returns null for an unknown vendor rather than guessing', () => {
-    expect(providerFromModelId('mistral-large-3')).toBeNull();
+    expect(providerFromModelId('unknown-model-xyz')).toBeNull();
     expect(providerFromModelId(undefined)).toBeNull();
   });
 });
@@ -49,6 +56,8 @@ describe('agent/host attribution', () => {
     ['antigravity', 'gemini'],
     ['codex', 'chatgpt'],
     ['chatgpt-desktop', 'chatgpt'],
+    ['vibe', 'mistral'],
+    ['mistral-vibe', 'mistral'],
   ])('%s -> %s', (agent, expected) => {
     expect(providerFromAgentName(agent)).toBe(expected);
   });
