@@ -199,6 +199,7 @@ function toolDefsSection(events: LedgerEvent[]): ToolDefsSection {
 
 const PROVIDERS = [
   { id: 'claude', label: 'Claude' },
+  { id: 'mistral', label: 'Mistral' },
   { id: 'chatgpt', label: 'ChatGPT' },
   { id: 'gemini', label: 'Gemini' },
 ] as const;
@@ -208,6 +209,7 @@ function resolvedPlan(id: string): { windowMinutes: number; plan: string } {
     claude: CONFIG.RESOLVED_PLAN_CLAUDE,
     chatgpt: CONFIG.RESOLVED_PLAN_CHATGPT,
     gemini: CONFIG.RESOLVED_PLAN_GEMINI,
+    mistral: CONFIG.RESOLVED_PLAN_MISTRAL,
   };
   const resolved = plans[id];
   return { windowMinutes: resolved.windowMinutes, plan: resolved.plan ?? id };

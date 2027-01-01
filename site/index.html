@@ -16,6 +16,7 @@
     --series-1: #2a78d6;  /* blue   — Claude, distilled */
     --series-2: #eb6834;  /* orange — ChatGPT, escalated */
     --series-3: #1baf7a;  /* aqua   — Gemini, local */
+    --series-4: #9b59b6;  /* purple — Mistral */
     --track: #eceae6;
   }
   @media (prefers-color-scheme: dark) {
@@ -30,6 +31,7 @@
       --series-1: #3987e5;
       --series-2: #d95926;
       --series-3: #199e70;
+      --series-4: #a569bd;
       --track: #262624;
     }
   }
@@ -44,6 +46,7 @@
     --series-1: #3987e5;
     --series-2: #d95926;
     --series-3: #199e70;
+    --series-4: #a569bd;
     --track: #262624;
   }
   * { box-sizing: border-box; }
@@ -135,7 +138,7 @@
 'use strict';
 /* All data-driven text is set via textContent — nothing from data.json is parsed as HTML. */
 const $ = (s, r) => (r || document).querySelector(s);
-const SERIES = { claude: 'var(--series-1)', chatgpt: 'var(--series-2)', gemini: 'var(--series-3)' };
+const SERIES = { claude: 'var(--series-1)', mistral: 'var(--series-4)', chatgpt: 'var(--series-2)', gemini: 'var(--series-3)' };
 const ROUTE_SERIES = [
   { key: 'resolvedLocal', label: 'Passed (Local SLM)', color: 'var(--series-3)' },
   { key: 'distilledForwarded', label: 'Distilled (Forwarded)', color: 'var(--series-1)' },
