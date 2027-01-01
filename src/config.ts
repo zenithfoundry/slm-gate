@@ -171,7 +171,7 @@ export const envSchema = z.object({
   MCP_GATE_PORT: parseInteger(8788),
 
   // STEP 4
-  PROVIDER: z.enum(['gemini', 'claude', 'chatgpt']).optional(),
+  PROVIDER: z.enum(['gemini', 'claude', 'chatgpt', 'mistral']).optional(),
   LEDGER_PATH: z.string().default(DEFAULT_LEDGER_PATH),
   LANGFUSE_PUBLIC_KEY: z.string().optional(),
   LANGFUSE_SECRET_KEY: z.string().optional(),
@@ -188,12 +188,14 @@ export const envSchema = z.object({
   PLAN_CLAUDE: z.string().optional(),
   PLAN_CHATGPT: z.string().optional(),
   PLAN_GEMINI: z.string().optional(),
-  // Usage-window budgets for the savings cards (src/pricing/providers.ts): tokens per window for Claude and
-  // Gemini, messages per window for ChatGPT. Blank = the estimate for the plan named above, or no card at all
-  // when no plan is named: the gate never invents a budget.
+  PLAN_MISTRAL: z.string().optional(),
+  // Usage-window budgets for the savings cards (src/pricing/providers.ts): tokens per window for Claude, Gemini
+  // and Mistral, messages per window for ChatGPT. Blank = the estimate for the plan named above, or no card at
+  // all when no plan is named: the gate never invents a budget.
   CLAUDE_WINDOW_BUDGET: z.coerce.number().int().positive().optional(),
   CHATGPT_WINDOW_BUDGET: z.coerce.number().int().positive().optional(),
   GEMINI_WINDOW_BUDGET: z.coerce.number().int().positive().optional(),
+  MISTRAL_WINDOW_BUDGET: z.coerce.number().int().positive().optional(),
   // A JSON file that overrides the built-in provider registry (window lengths, model name patterns).
   PROVIDER_REGISTRY_PATH: z.string().optional(),
 
@@ -347,7 +349,7 @@ const parsedEnv = envSchema.parse(envInput);
 
 const preset = ramPresets[parsedEnv.RAM_PRESET] || ramPresets['custom'];
 
-const DEFAULT_PLANS: Record<ProviderId, string> = { claude: 'claude-pro', chatgpt: 'chatgpt-plus', gemini: 'gemini-pro' };
+const DEFAULT_PLANS: Record<ProviderId, string> = { claude: 'claude-pro', chatgpt: 'chatgpt-plus', gemini: 'gemini-pro', mistral: 'mistral-la-plateforme' };
 
 /**
  * The plan behind a provider's usage window: PLAN_<PROVIDER>, else SUBSCRIPTION_PLAN when it names this
@@ -355,7 +357,7 @@ const DEFAULT_PLANS: Record<ProviderId, string> = { claude: 'claude-pro', chatgp
  * savings cards stay empty rather than show minutes for a plan nobody chose.
  */
 const resolvePlan = (provider: ProviderId) => {
-  const named = parsedEnv[`PLAN_${provider.toUpperCase()}` as 'PLAN_CLAUDE' | 'PLAN_CHATGPT' | 'PLAN_GEMINI']
+  const named = parsedEnv[`PLAN_${provider.toUpperCase()}` as 'PLAN_CLAUDE' | 'PLAN_CHATGPT' | 'PLAN_GEMINI' | 'PLAN_MISTRAL']
     || (parsedEnv.SUBSCRIPTION_PLAN?.startsWith(provider) ? parsedEnv.SUBSCRIPTION_PLAN : undefined);
   const planKey = named || DEFAULT_PLANS[provider];
   if (!isValidPlanKey(planKey)) {
@@ -373,6 +375,7 @@ const resolvePlan = (provider: ProviderId) => {
 const claudePlan = resolvePlan('claude');
 const chatgptPlan = resolvePlan('chatgpt');
 const geminiPlan = resolvePlan('gemini');
+const mistralPlan = resolvePlan('mistral');
 
 // Three prompt budgets that must fit NUM_CTX next to the answer: the smaller values are for the 16 GB preset
 // (NUM_CTX 4096), where the larger ones made Ollama cut prompts silently.
@@ -418,6 +421,7 @@ export const CONFIG = Object.freeze({
   RESOLVED_PLAN_CLAUDE: claudePlan,
   RESOLVED_PLAN_CHATGPT: chatgptPlan,
   RESOLVED_PLAN_GEMINI: geminiPlan,
+  RESOLVED_PLAN_MISTRAL: mistralPlan,
 });
 
 /**
@@ -458,7 +462,7 @@ if (isEntryPoint(import.meta.url)) {
 
   console.log('\n--- Summary ---');
   console.log(`brain: ${CONFIG.SLM_BRAIN_MODEL} | gate: ${CONFIG.SLM_GATE_MODEL}`);
-  for (const plan of [claudePlan, chatgptPlan, geminiPlan]) {
+  for (const plan of [claudePlan, chatgptPlan, geminiPlan, mistralPlan]) {
     console.log(`plan: ${plan.plan} (${plan.windowMinutes} min window, budget ${plan.windowBudget ?? 'not set'})`);
   }
   
