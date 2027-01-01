@@ -20,8 +20,8 @@ The only lines a person decides. `slm-gate init` fills the first four from your 
 | `SLM_BRAIN_MODEL` | blank (the preset's) | The [brain model](../README.md#glossary): any Ollama tag. | You picked a model with [llmfit](https://github.com/AlexsJones/llmfit). It always wins over `RAM_PRESET`. |
 | `SLM_GATE_MODEL` | blank (the preset's) | The [gate model](../README.md#glossary): any Ollama tag. | Same. |
 | `NUM_CTX` | `8192` | How much text a local model holds at once. 16 GB: 4096; 24 GB and more: 8192. More context needs more RAM and answers slower; both models' caches must fit next to your apps. | `init` sets it. Lower it first when memory is tight ([Hardware](hardware.md#memory-maths)). |
-| `PROVIDER` | blank | The AI provider your coding tool is logged in with: `claude`, `chatgpt` or `gemini`. Used to attribute a request that names no recognisable model, so the savings land under the right provider. Not `SLM_PROVIDER`. Blank: such requests are not attributed. | `init` asks for it. |
-| `SUBSCRIPTION_PLAN` | blank | Your plan: `claude-pro`, `claude-max-5x`, `claude-max-20x`, `chatgpt-go`, `chatgpt-plus`, `chatgpt-pro-5x`, `chatgpt-pro-20x`, `gemini-plus`, `gemini-pro`, `gemini-ultra`. Sets the usage window's length and, where one is known, an estimate of its budget ([window budgets](#savings-figures)). Blank: the cycle cards stay empty rather than guess. | You want the "minutes freed" figures. More than one provider: `PLAN_*` below. |
+| `PROVIDER` | blank | The AI provider your coding tool is logged in with: `claude`, `chatgpt`, `gemini` or `mistral`. Used to attribute a request that names no recognisable model, so the savings land under the right provider. Not `SLM_PROVIDER`. Blank: such requests are not attributed. | `init` asks for it. |
+| `SUBSCRIPTION_PLAN` | blank | Your plan: `claude-pro`, `claude-max-5x`, `claude-max-20x`, `chatgpt-go`, `chatgpt-plus`, `chatgpt-pro-5x`, `chatgpt-pro-20x`, `gemini-plus`, `gemini-pro`, `gemini-ultra`, `mistral-la-plateforme`. Sets the usage window's length and, where one is known, an estimate of its budget ([window budgets](#savings-figures)). Blank: the cycle cards stay empty rather than guess. | You want the "minutes freed" figures. More than one provider: `PLAN_*` below. |
 | `DOWNSTREAM_MCP` | blank | A [toolbox](../README.md#glossary) for the MCP gate to sit in front of, as one line of JSON. Paths inside it must be full paths. The toolbox is started with none of slm-gate's settings (keys included); its own go in the JSON's `env`. Blank: the gate offers only its own tools. | You use a toolbox: [Connect a toolbox](../npm/install.md#connect-a-toolbox). |
 | `TLS_ADAPTER` | `off` | Keeps Tech-Lead-Stack's skill gates intact and feeds its cost report. `doctor` reports `on` with a blank `DOWNSTREAM_MCP` as an error. | Only when `DOWNSTREAM_MCP` is a Tech-Lead-Stack server. |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` | blank | Mirror the ledger to [Langfuse](https://langfuse.com/). All three or none. Blank: nothing is queued for Langfuse. A condition row's lost sentences and model errors reach Langfuse only as counts (`fidelity.lost_count`, `fidelity.error_count`); the text stays in the ledger. | You want Langfuse: [Measure your savings](../npm/measure-savings.md#langfuse-optional). |
@@ -163,8 +163,8 @@ limits, only multipliers between plans.
 
 | Setting | Default | What it does | Change it when |
 | :--- | :--- | :--- | :--- |
-| `PLAN_CLAUDE`, `PLAN_CHATGPT`, `PLAN_GEMINI` | blank | One plan per provider when you use more than one. Each wins over `SUBSCRIPTION_PLAN` for its provider. | You pay two providers. |
-| `CLAUDE_WINDOW_BUDGET`, `CHATGPT_WINDOW_BUDGET`, `GEMINI_WINDOW_BUDGET` | blank | A measured budget for your window: tokens per window for Claude and Gemini, messages per window for ChatGPT. | You measured one: budget = tokens sent in a window ÷ share of the window used (Claude Code shows the share with `/usage`). |
+| `PLAN_CLAUDE`, `PLAN_CHATGPT`, `PLAN_GEMINI`, `PLAN_MISTRAL` | blank | One plan per provider when you use more than one. Each wins over `SUBSCRIPTION_PLAN` for its provider. | You pay two providers. |
+| `CLAUDE_WINDOW_BUDGET`, `CHATGPT_WINDOW_BUDGET`, `GEMINI_WINDOW_BUDGET`, `MISTRAL_WINDOW_BUDGET` | blank | A measured budget for your window: tokens per window for Claude, Gemini and Mistral, messages per window for ChatGPT. | You measured one: budget = tokens sent in a window ÷ share of the window used (Claude Code shows the share with `/usage`). |
 | `PROVIDER_REGISTRY_PATH` | blank | A JSON file that overrides the built-in provider registry (window lengths, model-name patterns). | A provider changed its window and no release has caught up. |
 
 The plans and their estimates, from `src/pricing/plans.ts`:
@@ -180,6 +180,7 @@ The plans and their estimates, from `src/pricing/plans.ts`:
 | `gemini-plus` | 5 h | none known | |
 | `gemini-pro` | 5 h | 500,000 tokens | Assumed close to Claude Pro |
 | `gemini-ultra` | 5 h | 10,000,000 tokens | 20x AI Pro, per Google's plan page |
+| `mistral-la-plateforme` | 5 h | none known | TODO: research Mistral's actual subscription plans and window budgets |
 
 For Claude and Gemini, every token saved counts, including tool results shrunk by the MCP gate. **ChatGPT meters
 messages**, and a shrunk request still costs one message, so nothing the gate does frees a ChatGPT message:
