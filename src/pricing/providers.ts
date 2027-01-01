@@ -108,6 +108,14 @@ export const DEFAULT_PROVIDER_REGISTRY: Record<string, ProviderProfile> = {
     modelPatterns: ['gemini', 'gemma', 'bison'],
     agentPatterns: ['antigravity', 'gemini'],
   },
+  mistral: {
+    windowMinutes: 300,  // TODO: verify Mistral's rolling window
+    metering: 'compute',
+    windowBudget: null,  // TODO: research or measure
+    // Mistral model ID patterns: mistral-*, codestral-*, devstral-*, etc.
+    modelPatterns: ['mistral', 'codestral', 'devstral', 'pixtral', 'ministral'],
+    agentPatterns: ['vibe', 'mistral'],
+  },
 };
 
 /**
@@ -137,6 +145,7 @@ function configuredBudgets(): Record<ProviderId, number | null> {
     claude: CONFIG.CLAUDE_WINDOW_BUDGET ?? CONFIG.RESOLVED_PLAN_CLAUDE.windowBudget,
     chatgpt: CONFIG.CHATGPT_WINDOW_BUDGET ?? CONFIG.RESOLVED_PLAN_CHATGPT.windowBudget,
     gemini: CONFIG.GEMINI_WINDOW_BUDGET ?? CONFIG.RESOLVED_PLAN_GEMINI.windowBudget,
+    mistral: CONFIG.MISTRAL_WINDOW_BUDGET ?? CONFIG.RESOLVED_PLAN_MISTRAL.windowBudget,
   };
 }
 

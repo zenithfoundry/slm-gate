@@ -11,10 +11,11 @@
  *   claude  : https://support.claude.com/en/articles/11049741-what-is-the-max-plan
  *   chatgpt : https://help.openai.com          (search "ChatGPT usage limits")
  *   gemini  : https://support.google.com/gemini/answer/16275805
+ *   mistral : https://docs.mistral.ai/
  */
 
 /** The subscription providers whose usage windows the savings cards model. */
-export type ProviderId = 'claude' | 'chatgpt' | 'gemini';
+export type ProviderId = 'claude' | 'chatgpt' | 'gemini' | 'mistral';
 
 export interface SubscriptionPlan {
   provider: ProviderId;
@@ -56,12 +57,17 @@ const RAW_PLANS: Record<string, RawPlanDef> = {
   'gemini-plus':     { provider: 'gemini', windowMinutes: 300, windowBudget: null },
   'gemini-pro':      { provider: 'gemini', windowMinutes: 300, windowBudget: 500_000 },
   'gemini-ultra':    { provider: 'gemini', windowMinutes: 300, windowBudget: 10_000_000 },
+
+  // MISTRAL — rolling window (verify actual limits)
+  'mistral-la-plateforme': { provider: 'mistral', windowMinutes: 300, windowBudget: null },
+  // TODO: research Mistral's actual subscription plans and window budgets
 };
 
 const SOURCES: Record<ProviderId, string> = {
   claude: 'https://support.claude.com/en/articles/11049741-what-is-the-max-plan',
   chatgpt: 'https://help.openai.com',
-  gemini: 'https://support.google.com/gemini/answer/16275805'
+  gemini: 'https://support.google.com/gemini/answer/16275805',
+  mistral: 'https://docs.mistral.ai/'
 };
 
 /**
