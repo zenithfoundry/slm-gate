@@ -179,9 +179,9 @@ e. Toolbox, if I have one. DOWNSTREAM_MCP is one line of JSON saying how to star
    none of slm-gate's own settings, keys included: anything the toolbox needs from its environment goes in the
    JSON's "env", as the toolbox's own documentation names it.
 f. Plans, if I gave any. One plan: SUBSCRIPTION_PLAN. Plans with more than one company: PLAN_CLAUDE,
-   PLAN_CHATGPT, PLAN_GEMINI and PLAN_MISTRAL. The plan supplies an estimate of my usage window's budget, which the savings
-   figures use. Leave CLAUDE_WINDOW_BUDGET, CHATGPT_WINDOW_BUDGET, GEMINI_WINDOW_BUDGET and MISTRAL_WINDOW_BUDGET blank unless I have
-   measured one myself (the settings file says how).
+   PLAN_CHATGPT, PLAN_GEMINI and PLAN_MISTRAL. Rolling plans supply an estimate of my usage window's budget;
+   Mistral plans describe calendar quotas and do not produce rolling minutes. Leave the window-budget settings
+   blank unless I have measured one myself (the settings file says how).
 g. Automated clients, only if I asked for that extra. A program on this computer with no provider key of its
    own (a bot or an agent, not a coding tool) names its provider in an x-llm-upstream header, and slm-gate adds
    a key it holds. Add the line for each provider I name to ~/.slm-gate/.env, blank: UPSTREAM_ANTHROPIC_KEY,
@@ -274,7 +274,7 @@ Valid values:
 - RAM_PRESET: ram-16, ram-24, ram-32, ram-48, ram-64, ram-128, custom (more than 128 GB). The models for each:
   https://github.com/zenithfoundry/slm-gate/blob/main/docs/reference/hardware.md#ram-by-machine-model-table
 - Plans: claude-pro, claude-max-5x, claude-max-20x, chatgpt-go, chatgpt-plus, chatgpt-pro-5x, chatgpt-pro-20x,
-  gemini-plus, gemini-pro, gemini-ultra, mistral-la-plateforme.
+  gemini-plus, gemini-pro, gemini-ultra, mistral-free, mistral-pro, mistral-max-5x, mistral-team.
 - PROVIDER: claude, chatgpt, gemini, mistral. SLM_PROVIDER: ollama, openai. Switches: on or off.
 - Profiles: starter, proven, toolbox.
 

@@ -36,7 +36,7 @@ jest.unstable_mockModule('../../src/config.js', () => ({
     RESOLVED_PLAN_CLAUDE: { windowMinutes: 300, plan: 'claude-pro' },
     RESOLVED_PLAN_CHATGPT: { windowMinutes: 180, plan: 'chatgpt-plus' },
     RESOLVED_PLAN_GEMINI: { windowMinutes: 300, plan: 'gemini-ultra' },
-    RESOLVED_PLAN_MISTRAL: { windowMinutes: 300, plan: 'mistral-la-plateforme' }
+    RESOLVED_PLAN_MISTRAL: { windowMinutes: null, windowMode: 'calendar', calendarPeriod: 'month', plan: 'mistral-pro', windowBudget: null }
   }
 }));
 

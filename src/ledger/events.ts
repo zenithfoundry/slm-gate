@@ -122,7 +122,7 @@ export function perEventUnitsSaved(e: LedgerEvent, metering: MeteringModel): num
  */
 export function perEventCycleMinutes(e: LedgerEvent, providerId: string): number | null {
   const profile = getProviderRegistry()[providerId];
-  if (!profile) return null;
+  if (!profile || profile.windowMode === 'calendar' || !profile.windowMinutes) return null;
   // No budget means no denominator. Emitting a number here is what produced the old
   // nonsense figures, so minutesFreed returns null instead.
   return minutesFreed(profile, perEventUnitsSaved(e, profile.metering));

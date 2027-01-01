@@ -129,6 +129,24 @@ describe('dashboard cycle clustering', () => {
     const [cycle] = clusterCycles({ events: [ev({})], windowMinutes: 300, providerId: 'claude' });
     expect(cycle.minutes).toBeNull();
   });
+
+  it('groups Mistral events into UTC calendar months without rolling cycles or minutes', () => {
+    const cycles = clusterCycles({
+      events: [
+        ev({ provider: 'mistral', ts: '2027-01-15T10:00:00.000Z', in_tok: 1000, out_tok: 200 }),
+        ev({ provider: 'mistral', ts: '2027-01-31T10:00:00.000Z', in_tok: 1000, out_tok: 200 }),
+        ev({ provider: 'mistral', ts: '2027-02-01T00:00:00.000Z', in_tok: 1000, out_tok: 200 }),
+      ],
+      windowMinutes: null,
+      windowMode: 'calendar',
+      calendarPeriod: 'month',
+      providerId: 'mistral',
+    });
+    expect(cycles.map(c => [c.start, c.end, c.events, c.tokensSaved, c.minutes])).toEqual([
+      ['2027-01-01T00:00:00.000Z', '2027-02-01T00:00:00.000Z', 2, 1600, null],
+      ['2027-02-01T00:00:00.000Z', '2027-03-01T00:00:00.000Z', 1, 800, null],
+    ]);
+  });
 });
 
 describe('dashboard aggregates', () => {

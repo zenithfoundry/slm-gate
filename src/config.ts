@@ -189,12 +189,13 @@ export const envSchema = z.object({
   PLAN_CHATGPT: z.string().optional(),
   PLAN_GEMINI: z.string().optional(),
   PLAN_MISTRAL: z.string().optional(),
-  // Usage-window budgets for the savings cards (src/pricing/providers.ts): tokens per window for Claude, Gemini
-  // and Mistral, messages per window for ChatGPT. Blank = the estimate for the plan named above, or no card at
-  // all when no plan is named: the gate never invents a budget.
+  // Usage-window budgets for rolling savings cards (src/pricing/providers.ts): tokens per window for Claude
+  // and Gemini, messages per window for ChatGPT. Mistral uses calendar quotas and does not emit minutes.
+  // Blank = the estimate for the plan named above, or no figure when no plan is named.
   CLAUDE_WINDOW_BUDGET: z.coerce.number().int().positive().optional(),
   CHATGPT_WINDOW_BUDGET: z.coerce.number().int().positive().optional(),
   GEMINI_WINDOW_BUDGET: z.coerce.number().int().positive().optional(),
+  // Reserved for a measured Mistral calendar-period token budget; it never creates rolling minutes.
   MISTRAL_WINDOW_BUDGET: z.coerce.number().int().positive().optional(),
   // A JSON file that overrides the built-in provider registry (window lengths, model name patterns).
   PROVIDER_REGISTRY_PATH: z.string().optional(),
@@ -349,7 +350,7 @@ const parsedEnv = envSchema.parse(envInput);
 
 const preset = ramPresets[parsedEnv.RAM_PRESET] || ramPresets['custom'];
 
-const DEFAULT_PLANS: Record<ProviderId, string> = { claude: 'claude-pro', chatgpt: 'chatgpt-plus', gemini: 'gemini-pro', mistral: 'mistral-la-plateforme' };
+const DEFAULT_PLANS: Record<ProviderId, string> = { claude: 'claude-pro', chatgpt: 'chatgpt-plus', gemini: 'gemini-pro', mistral: 'mistral-pro' };
 
 /**
  * The plan behind a provider's usage window: PLAN_<PROVIDER>, else SUBSCRIPTION_PLAN when it names this
@@ -366,6 +367,8 @@ const resolvePlan = (provider: ProviderId) => {
   const resolved = getSubscriptionPlan(planKey);
   return {
     windowMinutes: resolved.windowMinutes,
+    windowMode: resolved.windowMode,
+    calendarPeriod: resolved.calendarPeriod,
     source: resolved.source,
     plan: planKey,
     windowBudget: named ? resolved.windowBudget : null,
@@ -463,7 +466,7 @@ if (isEntryPoint(import.meta.url)) {
   console.log('\n--- Summary ---');
   console.log(`brain: ${CONFIG.SLM_BRAIN_MODEL} | gate: ${CONFIG.SLM_GATE_MODEL}`);
   for (const plan of [claudePlan, chatgptPlan, geminiPlan, mistralPlan]) {
-    console.log(`plan: ${plan.plan} (${plan.windowMinutes} min window, budget ${plan.windowBudget ?? 'not set'})`);
+    console.log(`plan: ${plan.plan} (${plan.windowMode === 'calendar' ? `${plan.calendarPeriod}ly quota` : `${plan.windowMinutes} min window`}, budget ${plan.windowBudget ?? 'not set'})`);
   }
   
   const downstream = CONFIG.DOWNSTREAM_MCP ? ('command' in CONFIG.DOWNSTREAM_MCP ? `command: ${CONFIG.DOWNSTREAM_MCP.command}` : `url: ${CONFIG.DOWNSTREAM_MCP.url}`) : 'standalone';

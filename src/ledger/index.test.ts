@@ -203,10 +203,12 @@ describe('provider attribution', () => {
     expect(providerFromModel('claude-sonnet-5')).toBe('claude');
     expect(providerFromModel('gpt-5.6-sol')).toBe('chatgpt');
     expect(providerFromModel('mistral-large-latest')).toBe('mistral');
-    expect(providerFromModel('codestral-22B')).toBe('mistral');
-    expect(providerFromModel('devstral-small')).toBe('mistral');
-    expect(providerFromModel('pixtral-12b')).toBe('mistral');
-    expect(providerFromModel('ministral-3b')).toBe('mistral');
+    expect(providerFromModel('mistral-small-latest')).toBe('mistral');
+    expect(providerFromModel('ministral-14b-latest')).toBe('mistral');
+    expect(providerFromModel('codestral-latest')).toBe('mistral');
+    expect(providerFromModel('devstral-latest')).toBe('mistral');
+    expect(providerFromModel('pixtral-12b-2409')).toBe('mistral');
+    expect(providerFromModel('ministral-3b-latest')).toBe('mistral');
     expect(providerFromModel('unknown')).toBeNull();
     expect(providerFromModel(undefined)).toBeNull();
   });
@@ -282,7 +284,7 @@ describe('provider attribution', () => {
         request_id: 'mistral_1',
         route: 'forward_compressed',
         is_local_call: 0,
-        api_model: 'mistral-large-latest',
+        api_model: 'mistral-large-4-0',
         in_tok: 100,
         out_tok: 50,
         api_in_tok: 80,

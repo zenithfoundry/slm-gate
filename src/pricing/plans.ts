@@ -11,16 +11,22 @@
  *   claude  : https://support.claude.com/en/articles/11049741-what-is-the-max-plan
  *   chatgpt : https://help.openai.com          (search "ChatGPT usage limits")
  *   gemini  : https://support.google.com/gemini/answer/16275805
- *   mistral : https://docs.mistral.ai/
+ *   mistral : https://mistral.ai/pricing and https://docs.mistral.ai/admin/billing-usage/subscriptions
  */
 
 /** The subscription providers whose usage windows the savings cards model. */
 export type ProviderId = 'claude' | 'chatgpt' | 'gemini' | 'mistral';
 
+export type WindowMode = 'rolling' | 'calendar';
+export type CalendarPeriod = 'week' | 'month';
+
 export interface SubscriptionPlan {
   provider: ProviderId;
-  windowMinutes: number;
-  /** Estimated units per window (tokens; messages for ChatGPT), or null when no estimate is known. */
+  /** Rolling-window length, or null for a calendar quota. */
+  windowMinutes: number | null;
+  windowMode: WindowMode;
+  calendarPeriod?: CalendarPeriod;
+  /** Estimated units per window or calendar period (tokens; messages for ChatGPT), or null when unknown. */
   windowBudget: number | null;
   source: string;
   verifiedOn: string;
@@ -29,14 +35,18 @@ export interface SubscriptionPlan {
 
 export type RawPlanDef = {
   provider: ProviderId;
-  windowMinutes: number;
+  windowMinutes: number | null;
   windowBudget: number | null;
+  windowMode?: WindowMode;
+  calendarPeriod?: CalendarPeriod;
+  note?: string;
 };
 
 // Define raw constants as pinned by research. Budgets: Claude Max 5x measured 2026-09-16 from Claude Code
 // usage logs against the /usage meter, Pro and 20x scaled by the published multipliers; ChatGPT Plus from
 // third-party reports (2026); Gemini AI Pro assumed close to Claude Pro, Ultra = 20x AI Pro per Google's
-// plan page. null = no figure anyone has published or measured.
+// plan page; Mistral uses calendar-week/month quotas rather than a rolling token window. null = no figure
+// anyone has published or measured.
 const RAW_PLANS: Record<string, RawPlanDef> = {
   // CLAUDE — 5h rolling window + weekly cap
   'claude-pro':      { provider: 'claude', windowMinutes: 300, windowBudget: 460_000 },
@@ -58,16 +68,19 @@ const RAW_PLANS: Record<string, RawPlanDef> = {
   'gemini-pro':      { provider: 'gemini', windowMinutes: 300, windowBudget: 500_000 },
   'gemini-ultra':    { provider: 'gemini', windowMinutes: 300, windowBudget: 10_000_000 },
 
-  // MISTRAL — rolling window (verify actual limits)
-  'mistral-la-plateforme': { provider: 'mistral', windowMinutes: 300, windowBudget: null },
-  // TODO: research Mistral's actual subscription plans and window budgets
+  // MISTRAL — included usage renews monthly, with an additional weekly Vibe limit on Pro and Max.
+  // No absolute token budget is published, so calendar periods carry token totals but no minutes.
+  'mistral-free':    { provider: 'mistral', windowMinutes: null, windowBudget: null, windowMode: 'calendar', calendarPeriod: 'month', note: 'Free: monthly Vibe and Studio allowance; API usage requires pay-as-you-go or a paid plan.' },
+  'mistral-pro':     { provider: 'mistral', windowMinutes: null, windowBudget: null, windowMode: 'calendar', calendarPeriod: 'month', note: 'Pro: monthly included usage plus a weekly Vibe limit.' },
+  'mistral-max-5x':  { provider: 'mistral', windowMinutes: null, windowBudget: null, windowMode: 'calendar', calendarPeriod: 'month', note: 'Max: 5x Pro usage in Vibe and the API, with monthly and weekly limits.' },
+  'mistral-team':    { provider: 'mistral', windowMinutes: null, windowBudget: null, windowMode: 'calendar', calendarPeriod: 'month', note: 'Team: monthly included Vibe and API usage.' },
 };
 
 const SOURCES: Record<ProviderId, string> = {
   claude: 'https://support.claude.com/en/articles/11049741-what-is-the-max-plan',
   chatgpt: 'https://help.openai.com',
   gemini: 'https://support.google.com/gemini/answer/16275805',
-  mistral: 'https://docs.mistral.ai/'
+  mistral: 'https://mistral.ai/pricing'
 };
 
 /**
@@ -84,9 +97,12 @@ export function getSubscriptionPlan(
   return {
     provider: raw.provider,
     windowMinutes: raw.windowMinutes,
+    windowMode: raw.windowMode ?? 'rolling',
+    calendarPeriod: raw.calendarPeriod,
     windowBudget: raw.windowBudget,
     source: SOURCES[raw.provider],
-    verifiedOn: '2026-09-09'
+    verifiedOn: raw.provider === 'mistral' ? '2027-01-01' : '2026-09-09',
+    note: raw.note
   };
 }
 

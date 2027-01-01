@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { providerFromModelId, providerFromAgentName, getProviderRegistry, __resetProviderRegistry, DEFAULT_PROVIDER_REGISTRY } from './providers.js';
-import { calculateCostUsd, normalizeModelId, PRICING } from './index.js';
+import { calculateCostUsd, normalizeModelId, PRICING, ratesFor, safeCalculateCostUsd } from './index.js';
 
 beforeEach(() => __resetProviderRegistry());
 
@@ -35,11 +35,12 @@ describe('current model families are attributed to the right provider', () => {
     ['gemini-3.5-flash-lite', 'gemini'],
     // Mistral
     ['mistral-large-latest', 'mistral'],
-    ['mistral-medium', 'mistral'],
-    ['codestral-22B', 'mistral'],
-    ['devstral-small', 'mistral'],
-    ['pixtral-12b', 'mistral'],
-    ['ministral-3b', 'mistral'],
+    ['mistral-small-latest', 'mistral'],
+    ['ministral-14b-latest', 'mistral'],
+    ['codestral-latest', 'mistral'],
+    ['devstral-latest', 'mistral'],
+    ['pixtral-12b-2409', 'mistral'],
+    ['ministral-3b-latest', 'mistral'],
   ])('%s -> %s', (model, expected) => {
     expect(providerFromModelId(model)).toBe(expected);
   });
@@ -108,6 +109,35 @@ describe('pricing resolves for every current model', () => {
 
   it('does not treat a cloud Gemma model as a free local model', () => {
     expect(providerFromModelId('gemma-3-27b')).toBe('gemini');
+  });
+
+  it.each([
+    ['mistral-large-latest', { in: 0.70, out: 2.10 }],
+    ['mistral-large-4-0', { in: 0.70, out: 2.10 }],
+    ['mistral-small-latest', { in: 0.15, out: 0.60 }],
+    ['ministral-14b-latest', { in: 0.20, out: 0.20 }],
+    ['ministral-8b-latest', { in: 0.15, out: 0.15 }],
+    ['ministral-3b-latest', { in: 0.10, out: 0.10 }],
+    ['mistral-7b', { in: 0.25, out: 0.25 }],
+    ['magistral-small', { in: 0.50, out: 1.50 }],
+    ['magistral-medium', { in: 2.00, out: 5.00 }],
+  ])('prices the official Mistral API id %s using the documented standard rate', (model, expected) => {
+    expect(ratesFor(model)).toEqual(expected);
+    expect(calculateCostUsd({ model, inTok: 1_000_000, outTok: 1_000_000 })).toBeCloseTo(expected.in + expected.out, 6);
+  });
+
+  it('keeps an explicitly local Mistral model free without making cloud Mistral models free', () => {
+    expect(calculateCostUsd({ model: 'local:mistral-small-latest', inTok: 1_000_000, outTok: 1_000_000 })).toBe(0);
+    expect(calculateCostUsd({ model: 'mistral-small-latest', inTok: 1_000_000, outTok: 0 })).toBeCloseTo(0.15, 6);
+  });
+
+  it('never prices an unlisted Mistral model at another provider\'s rates', () => {
+    // Codestral is a real Mistral model but has no verified rate in PRICING yet.
+    // It must not silently fall back to the Gemini fallback model's prices.
+    expect(safeCalculateCostUsd({ model: 'codestral-latest', inTok: 1_000_000, outTok: 1_000_000 })).toBe(0);
+    expect(safeCalculateCostUsd({ model: 'devstral-2512', inTok: 1_000_000, outTok: 0 })).toBe(0);
+    // A listed Mistral model still prices correctly through the safe path.
+    expect(safeCalculateCostUsd({ model: 'mistral-small-latest', inTok: 1_000_000, outTok: 0 })).toBeCloseTo(0.15, 6);
   });
 });
 
