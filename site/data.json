@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2027-01-01T00:01:14.571Z",
+  "generatedAt": "2027-01-02T00:00:09.211Z",
   "firstEventTs": "2026-10-26T23:26:20.503Z",
-  "lastEventTs": "2027-01-01T00:01:06.926Z",
-  "realEvents": 166450,
+  "lastEventTs": "2027-01-02T00:00:04.554Z",
+  "realEvents": 166957,
   "benchEvents": 0,
   "routing": {
     "resolvedLocal": 0,
-    "distilledForwarded": 37594,
-    "escalatedCloud": 100389
+    "distilledForwarded": 37734,
+    "escalatedCloud": 100652
   },
   "toolDefs": {
     "requests": 0,
@@ -18,7 +18,7 @@
     "warn": false
   },
   "fidelity": {
-    "conditionings": 416,
+    "conditionings": 419,
     "measured": 41,
     "avgRecall": 0.572,
     "deterministicPassPct": 100,
@@ -493,12 +493,21 @@
     },
     {
       "day": "2027-01-01",
-      "events": 8,
+      "events": 514,
+      "tokensSaved": 271979,
+      "baselineTokens": 58230501,
+      "resolvedLocal": 0,
+      "distilledForwarded": 140,
+      "escalatedCloud": 269
+    },
+    {
+      "day": "2027-01-02",
+      "events": 1,
       "tokensSaved": 0,
-      "baselineTokens": 882218,
+      "baselineTokens": 598,
       "resolvedLocal": 0,
       "distilledForwarded": 0,
-      "escalatedCloud": 6
+      "escalatedCloud": 0
     }
   ],
   "providers": [
@@ -507,12 +516,13 @@
       "label": "Claude",
       "plan": "claude-max-5x",
       "windowMinutes": 300,
+      "windowMode": "rolling",
       "windowBudgetTokens": 2300000,
-      "events": 162834,
-      "tokensSaved": 73421278,
-      "minutesTotal": 9601.458,
-      "avgMinutesPerCycle": 56.479,
-      "medianMinutesPerCycle": 3.995,
+      "events": 163341,
+      "tokensSaved": 73693257,
+      "minutesTotal": 9636.933,
+      "avgMinutesPerCycle": 56.029,
+      "medianMinutesPerCycle": 4.307,
       "cycles": [
         {
           "start": "2026-10-26T23:26:20.503Z",
@@ -1530,9 +1540,21 @@
         },
         {
           "start": "2026-12-31T23:53:42.854Z",
-          "events": 25,
-          "tokensSaved": 0,
-          "minutes": 0
+          "events": 414,
+          "tokensSaved": 221758,
+          "minutes": 28.925
+        },
+        {
+          "start": "2027-01-01T12:07:06.326Z",
+          "events": 66,
+          "tokensSaved": 6933,
+          "minutes": 0.904
+        },
+        {
+          "start": "2027-01-01T23:50:16.082Z",
+          "events": 52,
+          "tokensSaved": 43288,
+          "minutes": 5.646
         }
       ],
       "weeks": [
@@ -1586,17 +1608,34 @@
         },
         {
           "weekStart": "2026-12-28",
-          "events": 24458,
-          "tokensSaved": 24410444,
-          "minutes": 3190.996
+          "events": 24965,
+          "tokensSaved": 24682423,
+          "minutes": 3226.494
         }
       ]
+    },
+    {
+      "id": "mistral",
+      "label": "Mistral",
+      "plan": "mistral-pro",
+      "windowMinutes": null,
+      "windowMode": "calendar",
+      "calendarPeriod": "month",
+      "windowBudgetTokens": null,
+      "events": 0,
+      "tokensSaved": 0,
+      "minutesTotal": null,
+      "avgMinutesPerCycle": null,
+      "medianMinutesPerCycle": null,
+      "cycles": [],
+      "weeks": []
     },
     {
       "id": "chatgpt",
       "label": "ChatGPT",
       "plan": "chatgpt-go",
       "windowMinutes": 300,
+      "windowMode": "rolling",
       "windowBudgetTokens": 160,
       "events": 3613,
       "tokensSaved": 0,
@@ -1895,6 +1934,7 @@
       "label": "Gemini",
       "plan": "gemini-pro",
       "windowMinutes": 300,
+      "windowMode": "rolling",
       "windowBudgetTokens": 10000000,
       "events": 3,
       "tokensSaved": 0,
