@@ -71,7 +71,7 @@ Settings > Models > + Add Model Definition**, with a match pattern such as `(?i)
 | Tokens saved by strategy | bar chart | score `tokens_saved`, sum, grouped by tag `route` |
 | Request routing split | pie chart | count of traces, grouped by tag `route` |
 | Local against cloud latency | percentile latency chart | observation name `local_slm_generation` against `cloud_api_call`, p50/p90/p99 |
-| Cycle cards per provider | number cards | scores `cycle_extended_seconds_*` (average) and `cycle_extended_minutes_*` (sum) |
+| Cycle cards per rolling-window provider | number cards | scores `cycle_extended_seconds_*` (average) and `cycle_extended_minutes_*` (sum), for `claude`, `chatgpt` and `gemini` |
 
 The two cycle scores carry the same value in different units because a Langfuse widget cannot divide by 60.
 The categorical score `verified` labels each trace `Distilled (Forwarded)` (shrunk, then sent) or

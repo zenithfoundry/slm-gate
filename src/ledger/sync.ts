@@ -319,6 +319,7 @@ export async function syncLedgerToLangfuse(options: { limit?: number; after?: nu
     { Metric: `Window Time Saved (ChatGPT ${chatgptPlan.windowMinutes}m window)`, Value: cycleRow('chatgpt', 'CHATGPT_WINDOW_BUDGET') },
     { Metric: `Window Time Saved (Claude ${claudePlan.windowMinutes}m window)`, Value: cycleRow('claude', 'CLAUDE_WINDOW_BUDGET') },
     { Metric: `Window Time Saved (Gemini ${geminiPlan.windowMinutes}m window)`, Value: cycleRow('gemini', 'GEMINI_WINDOW_BUDGET') },
+    { Metric: 'Mistral tokens saved', Value: stats.tokensSaved.toLocaleString() + ' (calendar quotas do not convert to minutes)' },
   ]);
   console.log('Window time saved is an estimate within a margin of error: providers do not publish their window limits, so the budget is the estimate for your plan (SUBSCRIPTION_PLAN), or your own measured *_WINDOW_BUDGET when set.');
 

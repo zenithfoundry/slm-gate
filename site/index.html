@@ -16,6 +16,7 @@
     --series-1: #2a78d6;  /* blue   — Claude, distilled */
     --series-2: #eb6834;  /* orange — ChatGPT, escalated */
     --series-3: #1baf7a;  /* aqua   — Gemini, local */
+    --series-4: #9b59b6;  /* purple — Mistral */
     --track: #eceae6;
   }
   @media (prefers-color-scheme: dark) {
@@ -30,6 +31,7 @@
       --series-1: #3987e5;
       --series-2: #d95926;
       --series-3: #199e70;
+      --series-4: #a569bd;
       --track: #262624;
     }
   }
@@ -44,6 +46,7 @@
     --series-1: #3987e5;
     --series-2: #d95926;
     --series-3: #199e70;
+    --series-4: #a569bd;
     --track: #262624;
   }
   * { box-sizing: border-box; }
@@ -135,7 +138,7 @@
 'use strict';
 /* All data-driven text is set via textContent — nothing from data.json is parsed as HTML. */
 const $ = (s, r) => (r || document).querySelector(s);
-const SERIES = { claude: 'var(--series-1)', chatgpt: 'var(--series-2)', gemini: 'var(--series-3)' };
+const SERIES = { claude: 'var(--series-1)', mistral: 'var(--series-4)', chatgpt: 'var(--series-2)', gemini: 'var(--series-3)' };
 const ROUTE_SERIES = [
   { key: 'resolvedLocal', label: 'Passed (Local SLM)', color: 'var(--series-3)' },
   { key: 'distilledForwarded', label: 'Distilled (Forwarded)', color: 'var(--series-1)' },
@@ -293,7 +296,9 @@ function fidelityCard() {
 
 function weekChart(provider, cut) {
   const weeks = provider.weeks.filter(w => w.weekStart >= cut.slice(0, 10));
-  const useMinutes = provider.windowBudgetTokens !== null;
+  // Calendar-quota providers (Mistral) never report rolling minutes, even when a token
+  // budget is set. Only rolling-window providers can chart minutes per week.
+  const useMinutes = provider.windowMode !== 'calendar' && provider.windowBudgetTokens !== null;
   const values = weeks.map(w => useMinutes ? (w.minutes || 0) : w.tokensSaved);
   const max = Math.max(...values, 1e-9);
   const W = 460, H = 130, padL = 6, padR = 44, padT = 18, padB = 20;
@@ -330,7 +335,7 @@ function providerCard(provider, cut) {
   const head = el('div', { class: 'provider-head' }, [
     el('span', { class: 'chip', style: 'background:' + SERIES[provider.id] }),
     el('h2', { text: provider.label }),
-    el('span', { class: 'plan', text: provider.plan + ' · ' + provider.windowMinutes / 60 + 'h window' }),
+    el('span', { class: 'plan', text: provider.plan + ' · ' + (provider.windowMode === 'calendar' ? provider.calendarPeriod + 'ly quota' : provider.windowMinutes / 60 + 'h rolling window') }),
   ]);
   card.append(head);
   const tokensSaved = cycles.reduce((s, c) => s + c.tokensSaved, 0);
@@ -338,8 +343,10 @@ function providerCard(provider, cut) {
   const tiles = el('div', { class: 'tiles' });
   const tile = (label, valueNode) => tiles.append(el('div', { class: 'tile' }, [el('div', { class: 'label', text: label }), valueNode]));
   tile('Tokens saved', el('div', { class: 'value', text: fmtCompact(tokensSaved) }));
-  tile('Cycles observed', el('div', { class: 'value', text: String(cycles.length) }));
-  if (provider.windowBudgetTokens === null) {
+  tile(provider.windowMode === 'calendar' ? 'Calendar periods observed' : 'Cycles observed', el('div', { class: 'value', text: String(cycles.length) }));
+  if (provider.windowMode === 'calendar') {
+    tile('Window time returned', el('div', { class: 'na', text: 'not applicable — Mistral publishes calendar quotas, not a rolling window' }));
+  } else if (provider.windowBudgetTokens === null) {
     tile('Window time returned', el('div', { class: 'na', text: 'not measured — set ' + provider.id.toUpperCase() + '_WINDOW_BUDGET' }));
   } else {
     const avgNode = el('div', { class: 'value', text: mins.length ? fmtMin(mins.reduce((s, m) => s + m, 0) / mins.length) : '0' });
@@ -353,13 +360,13 @@ function providerCard(provider, cut) {
 
   if (cycles.length) {
     const rows = [...cycles].reverse().map(c => el('tr', {}, [
-      el('td', { text: new Date(c.start).toISOString().slice(0, 16).replace('T', ' ') + 'Z' }),
+      el('td', { text: (c.period ? c.period + 'ly ' : '') + new Date(c.start).toISOString().slice(0, 16).replace('T', ' ') + 'Z' }),
       el('td', { text: String(c.events) }),
       el('td', { text: fmtInt(c.tokensSaved) }),
       el('td', { text: c.minutes === null ? '—' : fmtMin(c.minutes) }),
     ]));
     card.append(el('div', { class: 'scroll' }, [el('table', {}, [
-      el('thead', {}, [el('tr', {}, ['Cycle start (UTC)', 'Events', 'Tokens saved', 'Min returned'].map(h => el('th', { text: h })))]),
+      el('thead', {}, [el('tr', {}, [(provider.windowMode === 'calendar' ? 'Calendar period start (UTC)' : 'Cycle start (UTC)'), 'Events', 'Tokens saved', provider.windowMode === 'calendar' ? 'Minutes' : 'Min returned'].map(h => el('th', { text: h })))]),
       el('tbody', {}, rows),
     ])]));
   }

@@ -102,7 +102,7 @@ One question at a time, with your default:
    (b) an API key, or (c) nothing, local models only. For (a) and (b), offer to also send that tool's AI
    requests through slm-gate, which saves more; `slm-gate doctor` lists which tools can. Default: yes, where it
    can. The gate never answers a request itself: it only shrinks what the request carries and sends it on.
-4. Which AI company do my tools use most: claude, chatgpt or gemini? That is PROVIDER. Which paid plan or
+4. Which AI company do my tools use most: claude, chatgpt, gemini or mistral? That is PROVIDER. Which paid plan or
    plans do I have? Valid plans are listed below. Default: skip the plan. Both only improve the savings figures.
 5. Do I use a toolbox (extra tools and skills, such as Tech-Lead-Stack)? If STEP 2 found one, confirm it.
    Default: keep what is there.
@@ -179,9 +179,9 @@ e. Toolbox, if I have one. DOWNSTREAM_MCP is one line of JSON saying how to star
    none of slm-gate's own settings, keys included: anything the toolbox needs from its environment goes in the
    JSON's "env", as the toolbox's own documentation names it.
 f. Plans, if I gave any. One plan: SUBSCRIPTION_PLAN. Plans with more than one company: PLAN_CLAUDE,
-   PLAN_CHATGPT and PLAN_GEMINI. The plan supplies an estimate of my usage window's budget, which the savings
-   figures use. Leave CLAUDE_WINDOW_BUDGET, CHATGPT_WINDOW_BUDGET and GEMINI_WINDOW_BUDGET blank unless I have
-   measured one myself (the settings file says how).
+   PLAN_CHATGPT, PLAN_GEMINI and PLAN_MISTRAL. Rolling plans supply an estimate of my usage window's budget;
+   Mistral plans describe calendar quotas and do not produce rolling minutes. Leave the window-budget settings
+   blank unless I have measured one myself (the settings file says how).
 g. Automated clients, only if I asked for that extra. A program on this computer with no provider key of its
    own (a bot or an agent, not a coding tool) names its provider in an x-llm-upstream header, and slm-gate adds
    a key it holds. Add the line for each provider I name to ~/.slm-gate/.env, blank: UPSTREAM_ANTHROPIC_KEY,
@@ -257,8 +257,8 @@ Every setting that exists:
   `DOWNSTREAM_TIMEOUT_MS`, `DOWNSTREAM_CONNECT_TIMEOUT_MS`, `DOWNSTREAM_PROMPTS_AND_RESOURCES`, `TLS_ADAPTER`,
   `MCP_GATE_TRANSPORT`, `MCP_GATE_PORT`, `REPO_INDEX`, `DECISIONS_TRUSTED_BY`.
 - Plans and savings figures: `PROVIDER`, `SUBSCRIPTION_PLAN`, `PLAN_CLAUDE`, `PLAN_CHATGPT`, `PLAN_GEMINI`,
-  `CLAUDE_WINDOW_BUDGET`, `CHATGPT_WINDOW_BUDGET`, `GEMINI_WINDOW_BUDGET`, `PROVIDER_REGISTRY_PATH`,
-  `LEDGER_PATH`.
+  `PLAN_MISTRAL`, `CLAUDE_WINDOW_BUDGET`, `CHATGPT_WINDOW_BUDGET`, `GEMINI_WINDOW_BUDGET`, `MISTRAL_WINDOW_BUDGET`,
+  `PROVIDER_REGISTRY_PATH`, `LEDGER_PATH`.
 - Dashboard (an extra): `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `LANGFUSE_ENVIRONMENT`,
   `LANGFUSE_RETENTION_DAYS`.
 - Hosted AI for hard cases (an extra; it costs money): `CLOUD_API_STYLE`, `CLOUD_BASE_URL`, `CLOUD_API_KEY`,
@@ -274,8 +274,8 @@ Valid values:
 - RAM_PRESET: ram-16, ram-24, ram-32, ram-48, ram-64, ram-128, custom (more than 128 GB). The models for each:
   https://github.com/zenithfoundry/slm-gate/blob/main/docs/reference/hardware.md#ram-by-machine-model-table
 - Plans: claude-pro, claude-max-5x, claude-max-20x, chatgpt-go, chatgpt-plus, chatgpt-pro-5x, chatgpt-pro-20x,
-  gemini-plus, gemini-pro, gemini-ultra.
-- PROVIDER: claude, chatgpt, gemini. SLM_PROVIDER: ollama, openai. Switches: on or off.
+  gemini-plus, gemini-pro, gemini-ultra, mistral-free, mistral-pro, mistral-max-5x, mistral-team.
+- PROVIDER: claude, chatgpt, gemini, mistral. SLM_PROVIDER: ollama, openai. Switches: on or off.
 - Profiles: starter, proven, toolbox.
 
 ALLOWED COMMANDS

@@ -31,7 +31,7 @@ import fs from 'node:fs';
 import { z } from 'zod';
 import { CONFIG } from '../config.js';
 import { log } from '../log.js';
-import type { ProviderId } from './plans.js';
+import type { CalendarPeriod, ProviderId, WindowMode } from './plans.js';
 
 export type MeteringModel = 'message' | 'compute';
 
@@ -42,8 +42,10 @@ export type MeteringModel = 'message' | 'compute';
 const MIN_PATTERN_LENGTH = 3;
 
 export interface ProviderProfile {
-  /** Rolling window length in minutes. */
-  windowMinutes: number;
+  /** Rolling window length in minutes; null for calendar quotas. */
+  windowMinutes: number | null;
+  windowMode: WindowMode;
+  calendarPeriod?: CalendarPeriod;
   /** Whether the window is consumed per request or per token. */
   metering: MeteringModel;
   /**
@@ -60,7 +62,9 @@ export interface ProviderProfile {
 // What an override file may say about a provider: each field fills in over the built-in profile (or the
 // Claude profile for a new id). Checked before anything is merged, so a wrong file leaves the defaults whole.
 const registryOverrideSchema = z.record(z.object({
-  windowMinutes: z.number().positive().optional(),
+  windowMinutes: z.number().positive().nullable().optional(),
+  windowMode: z.enum(['rolling', 'calendar']).optional(),
+  calendarPeriod: z.enum(['week', 'month']).optional(),
   metering: z.enum(['message', 'compute']).optional(),
   windowBudget: z.number().positive().nullable().optional(),
   modelPatterns: z.array(z.string()).optional(),
@@ -70,6 +74,7 @@ const registryOverrideSchema = z.record(z.object({
 export const DEFAULT_PROVIDER_REGISTRY: Record<string, ProviderProfile> = {
   claude: {
     windowMinutes: 300,
+    windowMode: 'rolling',
     // Claude's usage limits scale with how much text is sent (message length, attachments,
     // conversation length), not with a flat message count, so tokens saved by distillation
     // do extend the window.
@@ -82,6 +87,7 @@ export const DEFAULT_PROVIDER_REGISTRY: Record<string, ProviderProfile> = {
     agentPatterns: ['claude'],
   },
   chatgpt: {
+    windowMode: 'rolling',
     // The gate only ever sees Codex (CLI / IDE), never the ChatGPT chat UI, and Codex meters a
     // rolling 5h window plus a weekly cap (re-verified 2026-10-21; see plans.ts). The chat UI's
     // 3h message window does not apply to traffic recorded here.
@@ -102,11 +108,24 @@ export const DEFAULT_PROVIDER_REGISTRY: Record<string, ProviderProfile> = {
   },
   gemini: {
     windowMinutes: 300,
+    windowMode: 'rolling',
     metering: 'compute',
     windowBudget: null,
     // 'bison' is retained only for PaLM-era ids; all current models are gemini-*/gemma-*.
     modelPatterns: ['gemini', 'gemma', 'bison'],
     agentPatterns: ['antigravity', 'gemini'],
+  },
+  mistral: {
+    // Mistral publishes weekly and monthly quotas, not a rolling token window. Calendar rows
+    // retain token totals; without a measured absolute budget they never emit minutes.
+    windowMinutes: null,
+    windowMode: 'calendar',
+    calendarPeriod: 'month',
+    metering: 'compute',
+    windowBudget: null,
+    // Current and historical Mistral API families, including the names used by Vibe and coding tools.
+    modelPatterns: ['mistral', 'codestral', 'devstral', 'pixtral', 'ministral', 'magistral', 'mixtral'],
+    agentPatterns: ['vibe', 'mistral'],
   },
 };
 
@@ -119,7 +138,7 @@ export const DEFAULT_PROVIDER_REGISTRY: Record<string, ProviderProfile> = {
  * @returns Minutes freed, clamped to [0, windowMinutes], or null when no budget is set.
  */
 export function minutesFreed(profile: ProviderProfile, unitsSaved: number): number | null {
-  if (!profile.windowBudget || profile.windowBudget <= 0) return null;
+  if (profile.windowMode === 'calendar' || !profile.windowMinutes || !profile.windowBudget || profile.windowBudget <= 0) return null;
   const minutes = unitsSaved * (profile.windowMinutes / profile.windowBudget);
   return Math.min(profile.windowMinutes, Math.max(0, minutes));
 }
@@ -137,6 +156,7 @@ function configuredBudgets(): Record<ProviderId, number | null> {
     claude: CONFIG.CLAUDE_WINDOW_BUDGET ?? CONFIG.RESOLVED_PLAN_CLAUDE.windowBudget,
     chatgpt: CONFIG.CHATGPT_WINDOW_BUDGET ?? CONFIG.RESOLVED_PLAN_CHATGPT.windowBudget,
     gemini: CONFIG.GEMINI_WINDOW_BUDGET ?? CONFIG.RESOLVED_PLAN_GEMINI.windowBudget,
+    mistral: CONFIG.MISTRAL_WINDOW_BUDGET ?? CONFIG.RESOLVED_PLAN_MISTRAL.windowBudget,
   };
 }
 

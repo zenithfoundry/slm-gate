@@ -28,11 +28,14 @@ import { getProviderRegistry } from '../pricing/providers.js';
 import { usableLedgerPath } from '../ledger/db.js';
 
 export interface CycleRow {
-  /** ISO time of the first event in the window: when the provider's clock started. */
+  /** ISO time of the first event or calendar period. */
   start: string;
+  /** ISO end of a calendar period; absent for a rolling cycle. */
+  end?: string;
+  period?: 'week' | 'month';
   events: number;
   tokensSaved: number;
-  /** Minutes of the window returned, or null when the provider's budget is not configured. */
+  /** Minutes returned, or null when no rolling-window budget is available. */
   minutes: number | null;
 }
 
@@ -48,8 +51,10 @@ export interface ProviderSection {
   id: string;
   label: string;
   plan: string;
-  windowMinutes: number;
-  /** Tokens per window from <ID>_WINDOW_BUDGET, or null: minutes are then not measured. */
+  windowMinutes: number | null;
+  windowMode: 'rolling' | 'calendar';
+  calendarPeriod?: 'week' | 'month';
+  /** Tokens per window or calendar period, or null when minutes are not measured. */
   windowBudgetTokens: number | null;
   events: number;
   tokensSaved: number;
@@ -199,18 +204,20 @@ function toolDefsSection(events: LedgerEvent[]): ToolDefsSection {
 
 const PROVIDERS = [
   { id: 'claude', label: 'Claude' },
+  { id: 'mistral', label: 'Mistral' },
   { id: 'chatgpt', label: 'ChatGPT' },
   { id: 'gemini', label: 'Gemini' },
 ] as const;
 
-function resolvedPlan(id: string): { windowMinutes: number; plan: string } {
-  const plans: Record<string, { windowMinutes: number; plan?: string }> = {
+function resolvedPlan(id: string): { windowMinutes: number | null; windowMode: 'rolling' | 'calendar'; calendarPeriod?: 'week' | 'month'; plan: string } {
+  const plans: Record<string, { windowMinutes: number | null; windowMode?: 'rolling' | 'calendar'; calendarPeriod?: 'week' | 'month'; plan?: string }> = {
     claude: CONFIG.RESOLVED_PLAN_CLAUDE,
     chatgpt: CONFIG.RESOLVED_PLAN_CHATGPT,
     gemini: CONFIG.RESOLVED_PLAN_GEMINI,
+    mistral: CONFIG.RESOLVED_PLAN_MISTRAL,
   };
   const resolved = plans[id];
-  return { windowMinutes: resolved.windowMinutes, plan: resolved.plan ?? id };
+  return { windowMinutes: resolved.windowMinutes, windowMode: resolved.windowMode ?? 'rolling', calendarPeriod: resolved.calendarPeriod, plan: resolved.plan ?? id };
 }
 
 /** Monday of the event's week, UTC. */
@@ -220,22 +227,50 @@ function weekStartOf(ts: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-/**
- * Clusters one provider's events into window instances: a cycle opens at its first event
- * and spans windowMinutes; the next event past that boundary opens the next cycle. This
- * mirrors how the providers meter — the window starts on first use, not on the clock hour.
- */
-export function clusterCycles(params: { events: LedgerEvent[]; windowMinutes: number; providerId: string }): CycleRow[] {
-  const hasBudget = getProviderRegistry()[params.providerId]?.windowBudget != null;
+function calendarPeriodStart(ts: string, period: 'week' | 'month'): string {
+  const date = new Date(ts);
+  if (period === 'month') {
+    date.setUTCDate(1);
+    date.setUTCHours(0, 0, 0, 0);
+    return date.toISOString();
+  }
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+  return date.toISOString();
+}
+
+function calendarPeriodEnd(start: string, period: 'week' | 'month'): string {
+  const date = new Date(start);
+  if (period === 'month') date.setUTCMonth(date.getUTCMonth() + 1);
+  else date.setUTCDate(date.getUTCDate() + 7);
+  return date.toISOString();
+}
+
+/** Clusters events into rolling cycles or the provider's actual calendar quota periods. */
+export function clusterCycles(params: { events: LedgerEvent[]; windowMinutes: number | null; providerId: string; windowMode?: 'rolling' | 'calendar'; calendarPeriod?: 'week' | 'month' }): CycleRow[] {
+  const profile = getProviderRegistry()[params.providerId];
+  const hasBudget = profile?.windowBudget != null;
   const cycles: CycleRow[] = [];
   let windowEndMs = -Infinity;
+  let currentStart = '';
   for (const e of params.events) {
     const t = Date.parse(e.ts);
-    if (t >= windowEndMs) {
-      windowEndMs = t + params.windowMinutes * 60_000;
-      cycles.push({ start: new Date(t).toISOString(), events: 0, tokensSaved: 0, minutes: hasBudget ? 0 : null });
+    const period = params.windowMode === 'calendar' ? params.calendarPeriod ?? 'month' : null;
+    if (period) {
+      const start = calendarPeriodStart(e.ts, period);
+      if (start !== currentStart) {
+        currentStart = start;
+        cycles.push({ start, end: calendarPeriodEnd(start, period), period, events: 0, tokensSaved: 0, minutes: null });
+      }
+    } else {
+      if (!params.windowMinutes) continue;
+      if (t >= windowEndMs) {
+        windowEndMs = t + params.windowMinutes * 60_000;
+        cycles.push({ start: new Date(t).toISOString(), events: 0, tokensSaved: 0, minutes: hasBudget ? 0 : null });
+      }
     }
     const cycle = cycles[cycles.length - 1];
+    if (!cycle) continue;
     cycle.events += 1;
     cycle.tokensSaved += perEventTokensSaved(e);
     if (cycle.minutes !== null) cycle.minutes += perEventCycleMinutes(e, params.providerId) ?? 0;
@@ -271,13 +306,16 @@ export function computeDashboardData(events: LedgerEvent[], extras: DashboardExt
   const providers: ProviderSection[] = PROVIDERS.map(({ id, label }) => {
     const plan = resolvedPlan(id);
     const mine = real.filter(e => resolveProvider(e) === id);
-    const cycles = clusterCycles({ events: mine, windowMinutes: plan.windowMinutes, providerId: id });
+    const cycles = clusterCycles({ events: mine, windowMinutes: plan.windowMinutes, windowMode: plan.windowMode, calendarPeriod: plan.calendarPeriod, providerId: id });
     const budget = registry[id]?.windowBudget ?? null;
+    // Calendar-quota providers (Mistral) never emit rolling minutes, even if a token
+    // budget is configured. Minutes stay null so the dashboard does not invent them.
+    const minutesEnabled = plan.windowMode !== 'calendar' && budget !== null;
 
     const weeks = new Map<string, WeekRow>();
     for (const e of mine) {
       const weekStart = weekStartOf(e.ts);
-      const row = weeks.get(weekStart) ?? { weekStart, events: 0, tokensSaved: 0, minutes: budget === null ? null : 0 };
+      const row = weeks.get(weekStart) ?? { weekStart, events: 0, tokensSaved: 0, minutes: minutesEnabled ? 0 : null };
       row.events += 1;
       row.tokensSaved += perEventTokensSaved(e);
       if (row.minutes !== null) row.minutes = Number((row.minutes + (perEventCycleMinutes(e, id) ?? 0)).toFixed(3));
@@ -291,10 +329,12 @@ export function computeDashboardData(events: LedgerEvent[], extras: DashboardExt
       label,
       plan: plan.plan,
       windowMinutes: plan.windowMinutes,
+      windowMode: plan.windowMode,
+      calendarPeriod: plan.calendarPeriod,
       windowBudgetTokens: budget,
       events: mine.length,
       tokensSaved: mine.reduce((s, e) => s + perEventTokensSaved(e), 0),
-      minutesTotal: budget === null ? null : round(minuteValues.reduce((s, m) => s + m, 0)),
+      minutesTotal: !minutesEnabled ? null : round(minuteValues.reduce((s, m) => s + m, 0)),
       avgMinutesPerCycle: minuteValues.length === 0 ? null : round(minuteValues.reduce((s, m) => s + m, 0) / minuteValues.length),
       medianMinutesPerCycle: minuteValues.length === 0 ? null : round(minuteValues[Math.floor(minuteValues.length / 2)]),
       cycles,

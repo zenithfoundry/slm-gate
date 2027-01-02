@@ -114,6 +114,14 @@ describe('cycle extension requires a real denominator', () => {
     expect(perEventCycleMinutes(e, 'gemini')).toBeCloseTo(0.8058, 4);
   });
 
+  it('does not invent rolling minutes for Mistral calendar quotas', () => {
+    __resetProviderRegistry({ mistral: 1000000 });
+    const e = ev({ provider: 'mistral', route: 'condition', in_tok: 4511, out_tok: 1825 });
+    expect(perEventCycleMinutes(e, 'mistral')).toBeNull();
+    expect(cycleScore(e, 'mistral')).toBeUndefined();
+    expect(cycleSecondsScore(e, 'mistral')).toBeUndefined();
+  });
+
   it('clamps to the window length however large the claimed saving', () => {
     __resetProviderRegistry({ gemini: 10 });
     const e = ev({ provider: 'gemini', route: 'defer_local', in_tok: 10_000_000, out_tok: 0 });

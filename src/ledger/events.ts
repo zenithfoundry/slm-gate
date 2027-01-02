@@ -122,7 +122,7 @@ export function perEventUnitsSaved(e: LedgerEvent, metering: MeteringModel): num
  */
 export function perEventCycleMinutes(e: LedgerEvent, providerId: string): number | null {
   const profile = getProviderRegistry()[providerId];
-  if (!profile) return null;
+  if (!profile || profile.windowMode === 'calendar' || !profile.windowMinutes) return null;
   // No budget means no denominator. Emitting a number here is what produced the old
   // nonsense figures, so minutesFreed returns null instead.
   return minutesFreed(profile, perEventUnitsSaved(e, profile.metering));
@@ -188,6 +188,7 @@ export function computeTotalsByProvider(
     claude: { tokensSaved: 0, baselineTokens: 0 },
     chatgpt: { tokensSaved: 0, baselineTokens: 0 },
     gemini: { tokensSaved: 0, baselineTokens: 0 },
+    mistral: { tokensSaved: 0, baselineTokens: 0 },
   };
   for (const r of rows) {
     const p = resolveProvider(r, fallbackProvider);
@@ -207,7 +208,7 @@ export function computeCycleRates(
 ): Record<ProviderId, number> {
   // Aggregate minutes freed across all of a provider's traffic. Uses the same rate-based
   // definition as the per-event score, so the two can never disagree.
-  const out: any = { claude: 0, chatgpt: 0, gemini: 0 };
+  const out: any = { claude: 0, chatgpt: 0, gemini: 0, mistral: 0 };
   for (const r of rows) {
     const p = resolveProvider(r, fallbackProvider);
     if (p && p in out) {
@@ -222,12 +223,12 @@ export function computeCycleRateAvg(
   rows: LedgerEvent[],
   fallbackProvider: ProviderId | null = CONFIG.PROVIDER ?? null
 ): Record<ProviderId, number | null> {
-  const counts: Record<ProviderId, number> = { claude: 0, chatgpt: 0, gemini: 0 };
-  const sums: Record<ProviderId, number> = { claude: 0, chatgpt: 0, gemini: 0 };
+  const counts: Record<ProviderId, number> = { claude: 0, chatgpt: 0, gemini: 0, mistral: 0 };
+  const sums: Record<ProviderId, number> = { claude: 0, chatgpt: 0, gemini: 0, mistral: 0 };
 
   for (const r of rows) {
     const p = resolveProvider(r, fallbackProvider) as ProviderId | null;
-    if (p && (p === 'claude' || p === 'chatgpt' || p === 'gemini')) {
+    if (p && (p === 'claude' || p === 'chatgpt' || p === 'gemini' || p === 'mistral')) {
       // null means the provider has no configured window budget, so this event contributes
       // nothing and is excluded from the denominator too — an unmeasurable event must not
       // be averaged in as a zero.
@@ -243,6 +244,7 @@ export function computeCycleRateAvg(
     claude: counts.claude > 0 ? sums.claude / counts.claude : null,
     chatgpt: counts.chatgpt > 0 ? sums.chatgpt / counts.chatgpt : null,
     gemini: counts.gemini > 0 ? sums.gemini / counts.gemini : null,
+    mistral: counts.mistral > 0 ? sums.mistral / counts.mistral : null,
   };
 }
 

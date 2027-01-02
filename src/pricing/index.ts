@@ -5,6 +5,7 @@
  *   OpenAI    https://developers.openai.com/api/docs/pricing
  *   Anthropic https://platform.claude.com/docs/en/about-claude/models/overview
  *   Google    https://ai.google.dev/gemini-api/docs/pricing
+ *   Mistral   https://docs.mistral.ai/inference/pricing (re-verified 2027-01-01)
  *
  * Re-verify before trusting cost figures: providers change these often, and a stale rate
  * silently corrupts every "Cost Saved" number on the dashboard.
@@ -42,6 +43,30 @@ export const PRICING: Record<string, { in: number; out: number }> = {
   'gemini-2.5-flash-lite': { in: 0.10, out: 0.40 },
   'gemini-2.5-flash-free': { in: 0, out: 0 },
 
+  // ── Mistral ──
+  // Standard API rates per million tokens, verified 2027-01-01 against Mistral's model
+  // cards and https://docs.mistral.ai/inference/pricing. Aliases are separate entries so
+  // exact lookups remain unambiguous; dated snapshots resolve by longest-prefix match.
+  'mistral-large-4-0': { in: 0.70, out: 2.10 },
+  'mistral-large-4': { in: 0.70, out: 2.10 },
+  'mistral-large-latest': { in: 0.70, out: 2.10 },
+  'mistral-large': { in: 0.70, out: 2.10 },
+  'mistral-small-4-0-26-03': { in: 0.15, out: 0.60 },
+  'mistral-small-2603': { in: 0.15, out: 0.60 },
+  'mistral-small-latest': { in: 0.15, out: 0.60 },
+  'ministral-3-14b-25-12': { in: 0.20, out: 0.20 },
+  'ministral-14b-2512': { in: 0.20, out: 0.20 },
+  'ministral-14b-latest': { in: 0.20, out: 0.20 },
+  'ministral-3-8b-25-12': { in: 0.15, out: 0.15 },
+  'ministral-8b-2512': { in: 0.15, out: 0.15 },
+  'ministral-8b-latest': { in: 0.15, out: 0.15 },
+  'ministral-3-3b-25-12': { in: 0.10, out: 0.10 },
+  'ministral-3b-2512': { in: 0.10, out: 0.10 },
+  'ministral-3b-latest': { in: 0.10, out: 0.10 },
+  'mistral-7b': { in: 0.25, out: 0.25 },
+  'magistral-small': { in: 0.50, out: 1.50 },
+  'magistral-medium': { in: 2.00, out: 5.00 },
+
   // To add a model, use its exact API id and cite the pricing page above.
 };
 
@@ -54,13 +79,18 @@ export const LOCAL_RATE = { in: 0, out: 0 };
 export const FALLBACK_CLOUD_MODEL = 'gemini-3.5-flash-lite';
 
 export function isLocal(model: string): boolean {
-  // Keep as ONLY a fallback guess. The real decision is explicit in the ledger caller.
+  // An explicit local tag is authoritative. API model names alone cannot distinguish an
+  // Ollama model from the same family's paid API, so only the established local families
+  // use this fallback. In particular, Mistral API ids must never become free cloud traffic.
   if (model.startsWith('local:')) return true;
   const lower = model.toLowerCase();
-  // 'gemma' deliberately excluded: providerFromModel() classifies it as the Gemini
-  // provider, so treating it as local here made cost and provider attribution disagree.
-  // A genuinely local gemma should be tagged 'local:' by the caller.
-  return ['qwen', 'llama', 'phi', 'mistral', 'deepseek'].some(tag => lower.includes(tag));
+  if (lower.includes('mistral') || lower.includes('codestral') || lower.includes('devstral') ||
+      lower.includes('pixtral') || lower.includes('ministral') || lower.includes('magistral')) {
+    return false;
+  }
+  // 'gemma' is deliberately excluded for the same reason: providerFromModel() classifies
+  // it as Gemini, so cost and provider attribution must not disagree.
+  return ['qwen', 'llama', 'phi', 'deepseek'].some(tag => lower.includes(tag));
 }
 
 /**
@@ -115,9 +145,28 @@ export function calculateCostUsd(params: { model: string; inTok: number; outTok:
   return (inTok * rate.in + outTok * rate.out) / 1e6;
 }
 
+/**
+ * Like calculateCostUsd, but tolerates a missing model id by falling back to a reference
+ * cloud model's rates. Mistral-family models are excluded from the fallback: their rates
+ * differ from every other provider, so silently pricing an unlisted Mistral model as Gemini
+ * would fabricate a cost. An unknown Mistral model costs $0 here rather than crash the
+ * telemetry pipeline; add its exact API id to PRICING to price it correctly.
+ */
 export function safeCalculateCostUsd(params: { model: string | undefined; inTok: number; outTok: number; fallbackModel?: string }): number {
   const { model, inTok, outTok, fallbackModel = FALLBACK_CLOUD_MODEL } = params;
   const target = model || fallbackModel;
+  if (target && !isLocal(target)) {
+    const lower = target.toLowerCase();
+    const isMistralFamily = ['mistral', 'codestral', 'devstral', 'pixtral', 'ministral', 'magistral']
+      .some(tag => lower.includes(tag));
+    if (isMistralFamily) {
+      try {
+        return calculateCostUsd({ model: target, inTok, outTok });
+      } catch {
+        return 0; // Unlisted Mistral model: never substitute another provider's rates.
+      }
+    }
+  }
   try {
     return calculateCostUsd({ model: target, inTok, outTok });
   } catch {

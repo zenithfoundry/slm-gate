@@ -286,11 +286,11 @@ async function run() {
 
   // 8b. Window budgets. Without one, that provider's cycle cards never fill in.
   // A note, not a failure: the gate itself works fine without them.
-  const cycleCards = { claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini' } as const;
+  const cycleCards = { claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', mistral: 'Mistral' } as const;
   const registry = getProviderRegistry();
   for (const [id, label] of Object.entries(cycleCards)) {
     if (!registry[id]?.windowBudget) {
-      console.log(`  Note: no usage-window budget for ${label} (set SUBSCRIPTION_PLAN, or ${id.toUpperCase()}_WINDOW_BUDGET for a measured figure), so both "${label} Cycle" cards stay empty.`);
+      console.log(`  Note: no usage-window budget for ${label} (set SUBSCRIPTION_PLAN, or ${id.toUpperCase()}_WINDOW_BUDGET for a measured figure), so cycle-minute figures stay unavailable.`);
     }
   }
 

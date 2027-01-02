@@ -160,7 +160,7 @@ describe('computeCycleRates', () => {
     // claimed. The old assertion (300 minutes freed by a single 100-token call) was the bug.
     // Clear budgets first: a developer's .env is loaded into process.env and would leak in.
     __resetProviderRegistry();
-    expect(computeCycleRates(rows)).toEqual({ claude: 0, chatgpt: 0, gemini: 0 });
+    expect(computeCycleRates(rows)).toEqual({ claude: 0, chatgpt: 0, gemini: 0, mistral: 0 });
 
     // With budgets configured, each provider converts savings using its own metering model.
     __resetProviderRegistry({ claude: 1000000, gemini: 1000000 });
@@ -202,8 +202,24 @@ describe('provider attribution', () => {
     expect(providerFromModel('gemini-2.5-pro')).toBe('gemini');
     expect(providerFromModel('claude-sonnet-5')).toBe('claude');
     expect(providerFromModel('gpt-5.6-sol')).toBe('chatgpt');
+    expect(providerFromModel('mistral-large-latest')).toBe('mistral');
+    expect(providerFromModel('mistral-small-latest')).toBe('mistral');
+    expect(providerFromModel('ministral-14b-latest')).toBe('mistral');
+    expect(providerFromModel('codestral-latest')).toBe('mistral');
+    expect(providerFromModel('devstral-latest')).toBe('mistral');
+    expect(providerFromModel('pixtral-12b-2409')).toBe('mistral');
+    expect(providerFromModel('ministral-3b-latest')).toBe('mistral');
     expect(providerFromModel('unknown')).toBeNull();
     expect(providerFromModel(undefined)).toBeNull();
+  });
+
+  it('falls back to providerFromAgent for known agent names', () => {
+    expect(providerFromAgent('vibe')).toBe('mistral');
+    expect(providerFromAgent('mistral-vibe')).toBe('mistral');
+    expect(providerFromAgent('claude-code')).toBe('claude');
+    expect(providerFromAgent('codex')).toBe('chatgpt');
+    expect(providerFromAgent('unknown')).toBeNull();
+    expect(providerFromAgent(undefined)).toBeNull();
   });
 
   it('attributes to CONFIG.PROVIDER when no model or agent signal exists', () => {
@@ -257,6 +273,33 @@ describe('provider attribution', () => {
     expect(statsNoFallback.gemini.baselineTokens).toBe(0);
     expect(statsNoFallback.claude.baselineTokens).toBe(0);
     expect(statsNoFallback.chatgpt.baselineTokens).toBe(0);
+    expect(statsNoFallback.mistral.baselineTokens).toBe(0);
+  });
+
+  it('attributes Mistral model IDs to the mistral provider', () => {
+    const rows: LedgerEvent[] = [
+      {
+        ts: new Date().toISOString(),
+        layer: 'llm',
+        request_id: 'mistral_1',
+        route: 'forward_compressed',
+        is_local_call: 0,
+        api_model: 'mistral-large-4-0',
+        in_tok: 100,
+        out_tok: 50,
+        api_in_tok: 80,
+        api_out_tok: 40,
+        cost_usd: 0,
+        slm_latency_s: 0.5,
+        api_latency_s: 1.0,
+        slm_gate: 'on',
+      }
+    ];
+    const stats = computeTotalsByProvider(rows, null);
+    expect(stats.mistral.baselineTokens).toBeGreaterThan(0);
+    expect(stats.claude.baselineTokens).toBe(0);
+    expect(stats.chatgpt.baselineTokens).toBe(0);
+    expect(stats.gemini.baselineTokens).toBe(0);
   });
 
   it('provider is never null when CONFIG.PROVIDER is set (writeEvent chain)', () => {
@@ -265,7 +308,7 @@ describe('provider attribution', () => {
     const eProvider: string | undefined = undefined;
     const eApiModel: string | undefined = undefined;
     const eAgent: string | undefined = undefined;
-    const configProvider: 'gemini' | 'claude' | 'chatgpt' = 'gemini';
+    const configProvider: 'gemini' | 'claude' | 'chatgpt' | 'mistral' = 'gemini';
 
     const provider =
       eProvider ?? providerFromModel(eApiModel) ?? providerFromAgent(eAgent) ?? configProvider ?? null;
